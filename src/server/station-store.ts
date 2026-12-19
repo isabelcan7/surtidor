@@ -1,0 +1,176 @@
+import { promises as fs } from "node:fs";
+import path from "node:path";
+import { normalize, InvalidSourceError, type RawResponse, type Snapshot } from "@/lib/normalize";
+
+export type DataSource = "official" | "file";
+
+export type DataStatus = {
+  source: DataSource;
+  sourceDate: string;
+  fetchedAt: string;
+  stale: boolean;
+  upstreamError: string | null;
+};
+
+export type StoreConfig = {
+  officialUrl: string;
+  fallbackFile: string | null;
+  snapshotPath: string | null;
+  refreshMs: number;
+  retryMs: number;
+  staleAfterMs: number;
+  timeoutMs: number;
+  minStations: number;
+};
+
+type Entry = { snapshot: Snapshot; source: DataSource; fetchedAt: number };
+
+export class DataUnavailableError extends Error {}
+
+const minutes = (n: number) => n * 60_000;
+
+export function configFromEnv(env: NodeJS.ProcessEnv = process.env): StoreConfig {
+  const officialUrl =
+    env.MITECO_API_URL ??
+    "https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/";
+  const num = (v: string | undefined, d: number) => (v && Number.isFinite(Number(v)) ? Number(v) : d);
+  return {
+    officialUrl,
+    fallbackFile: env.FALLBACK_RAW_FILE || null,
+    snapshotPath: env.SNAPSHOT_PATH === "" ? null : (env.SNAPSHOT_PATH ?? ".data/snapshot.json"),
+    refreshMs: minutes(num(env.REFRESH_INTERVAL_MINUTES, 30)),
+    retryMs: minutes(num(env.RETRY_AFTER_MINUTES, 5)),
+    staleAfterMs: minutes(num(env.STALE_AFTER_MINUTES, 90)),
+    timeoutMs: num(env.UPSTREAM_TIMEOUT_SECONDS, 90) * 1000,
+    minStations: num(env.MIN_EXPECTED_STATIONS, 5000),
+  };
+}
+
+export function createStationStore(
+  config: StoreConfig,
+  deps: { fetch?: typeof fetch; now?: () => number } = {},
+) {
+  const doFetch = deps.fetch ?? fetch;
+  const now = deps.now ?? Date.now;
+  let current: Entry | null = null;
+  let diskLoaded = false;
+  let inflight: Promise<void> | null = null;
+  let lastAttempt = -Infinity;
+  let lastError: string | null = null;
+
+  function validate(raw: RawResponse): Snapshot {
+    const snapshot = normalize(raw);
+    if (snapshot.stations.length < config.minStations) {
+      throw new InvalidSourceError(
+        `Respuesta incompleta: ${snapshot.stations.length} estaciones (mínimo esperado ${config.minStations})`,
+      );
+    }
+    return snapshot;
+  }
+
+  async function readFallbackFile(file: string): Promise<Snapshot> {
+    return validate(JSON.parse((await fs.readFile(file, "utf8")).replace(/^\uFEFF/, "")));
+  }
+
+  async function download(url: string): Promise<Snapshot> {
+    const res = await doFetch(url, {
+      headers: { Accept: "application/json", "User-Agent": "surtidor/1.0 (+datos abiertos MITECO)" },
+      signal: AbortSignal.timeout(config.timeoutMs),
+      cache: "no-store",
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status} en ${new URL(url).host}`);
+    let raw: RawResponse;
+    try {
+      raw = await res.json();
+    } catch {
+      throw new InvalidSourceError(`La respuesta de ${new URL(url).host} no es JSON`);
+    }
+    return validate(raw);
+  }
+
+  async function readDisk(): Promise<Entry | null> {
+    if (!config.snapshotPath) return null;
+    try {
+      return JSON.parse(await fs.readFile(config.snapshotPath, "utf8")) as Entry;
+    } catch {
+      return null;
+    }
+  }
+
+  async function writeDisk(entry: Entry): Promise<void> {
+    if (!config.snapshotPath) return;
+    try {
+      await fs.mkdir(path.dirname(config.snapshotPath), { recursive: true });
+      const tmp = `${config.snapshotPath}.tmp`;
+      await fs.writeFile(tmp, JSON.stringify(entry));
+      await fs.rename(tmp, config.snapshotPath);
+    } catch (e) {
+      console.error("[station-store] No se pudo guardar el snapshot en disco:", e);
+    }
+  }
+
+  function accept(snapshot: Snapshot, source: DataSource): boolean {
+    if (current && Date.parse(snapshot.sourceDate) < Date.parse(current.snapshot.sourceDate)) return false;
+    current = { snapshot, source, fetchedAt: now() };
+    void writeDisk(current);
+    return true;
+  }
+
+  async function refresh(): Promise<void> {
+    lastAttempt = now();
+    try {
+      accept(await download(config.officialUrl), "official");
+      lastError = null;
+      return;
+    } catch (e) {
+      lastError = `API oficial: ${(e as Error).message}`;
+      console.error("[station-store]", lastError);
+    }
+    if (config.fallbackFile && !current) {
+      try {
+        accept(await readFallbackFile(config.fallbackFile), "file");
+      } catch (e) {
+        lastError += ` · Fichero de respaldo: ${(e as Error).message}`;
+        console.error("[station-store] No se pudo usar el fichero de respaldo:", (e as Error).message);
+      }
+    }
+  }
+
+  function isDue(): boolean {
+    const wait = lastError ? config.retryMs : config.refreshMs;
+    if (now() - lastAttempt < wait) return false;
+    if (!current || current.source !== "official") return true;
+    return now() - current.fetchedAt >= config.refreshMs;
+  }
+
+  async function get(): Promise<{ snapshot: Snapshot; status: DataStatus }> {
+    if (!diskLoaded) {
+      diskLoaded = true;
+      current = (await readDisk()) ?? current;
+    }
+    if (isDue() && !inflight) {
+      inflight = refresh().finally(() => {
+        inflight = null;
+      });
+    }
+    if (!current && inflight) await inflight;
+    if (!current) throw new DataUnavailableError(lastError ?? "Sin datos disponibles");
+    const age = now() - Date.parse(current.snapshot.sourceDate);
+    return {
+      snapshot: current.snapshot,
+      status: {
+        source: current.source,
+        sourceDate: current.snapshot.sourceDate,
+        fetchedAt: new Date(current.fetchedAt).toISOString(),
+        stale: current.source !== "official" || age > config.staleAfterMs,
+        upstreamError: lastError,
+      },
+    };
+  }
+
+  return { get, waitForRefresh: () => inflight ?? Promise.resolve() };
+}
+
+const globalStore = globalThis as unknown as { __stationStore?: ReturnType<typeof createStationStore> };
+
+export const stationStore = (globalStore.__stationStore ??= createStationStore(configFromEnv()));

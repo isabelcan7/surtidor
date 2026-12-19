@@ -1,0 +1,18 @@
+services:
+  surtidor:
+    build:
+      context: .
+      args:
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}
+    image: surtidor
+    ports:
+      - "3000:3000"
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - surtidor-data:/app/.data
+    restart: unless-stopped
+
+volumes:
+  surtidor-data:

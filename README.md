@@ -1,36 +1,149 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Surtidor
 
-## Getting Started
+Mapa de todas las gasolineras de España con los **precios oficiales** de carburantes publicados por el
+Ministerio para la Transición Ecológica y el Reto Demográfico (MITECO). Sin APIs de pago y sin datos inventados.
 
-First, run the development server:
+- Mapa MapLibre con clustering y precios en cada marcador, coloreados por competitividad en la zona visible.
+- Listado sincronizado con el mapa, ordenación por precio, distancia y nombre.
+- Todos los carburantes que publica la API (catálogo dinámico; solo los que tienen precios).
+- Filtros por provincia, marca, rango de precio, distancia, abiertas ahora y favoritas.
+- Búsqueda de localidad, código postal o dirección (CartoCiudad, IGN) y de gasolineras.
+- Ficha con todos los precios, comparación con la mediana nacional, horario, cómo llegar, copiar dirección y
+  enlace para compartir.
+- Comparador de hasta 4 gasolineras y calculadora de ahorro.
+- Favoritas guardadas en el navegador.
+- Móvil: mapa a pantalla completa con panel inferior deslizable.
+- Páginas SEO por provincia y municipio, sitemap y robots.
+- Fecha oficial de los precios siempre visible y aviso si los datos están desactualizados.
+
+Documentación: [investigación de la API](docs/api-miteco.md) · [arquitectura y decisiones](docs/arquitectura.md).
+
+## Requisitos
+
+- Node.js 22 o superior.
+
+## Puesta en marcha
 
 ```bash
+npm install
+cp .env.example .env.local
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Abre http://localhost:3000. La primera carga descarga la API oficial (~12 MB, unos segundos).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+`npm install` ejecuta un `postinstall` que copia el worker de MapLibre a `public/maplibre/`.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### Si la API oficial no responde
 
-## Learn More
+El 16/12/2026 la API devolvía 503. Sin ningún dato guardado, la aplicación muestra un error (no inventa datos).
+Para arrancar igualmente con una respuesta oficial real:
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+mkdir -p .data
+curl -L -o .data/EstacionesTerrestres.json "https://web.archive.org/web/29991231000000id_/https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/"
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+y en `.env.local`:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```
+FALLBACK_RAW_FILE=.data/EstacionesTerrestres.json
+```
 
-## Deploy on Vercel
+Esos datos se muestran siempre marcados como desactualizados y con su fecha oficial. Cuando la API vuelva, se
+sustituyen solos en la siguiente actualización.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Scripts
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+| Script | Qué hace |
+|---|---|
+| `npm run dev` | Servidor de desarrollo |
+| `npm run build` | Build de producción (para arrancarlo, ver Docker o Despliegue) |
+| `npm test` | Tests (Vitest) |
+| `npm run lint` | ESLint |
+| `npm run typecheck` | TypeScript |
+
+## Tests
+
+53 tests sobre normalización (con un extracto real de la API, incluidas estaciones con coordenadas erróneas,
+hidrógeno, GNC, Canarias y horarios partidos), horarios y zona horaria, filtros, orden, distancias, tramos de
+precio, ahorro y el servicio de datos (caché, reintentos, caídas, respuestas incompletas, disco y respaldo).
+
+## API interna
+
+`GET /api/stations`
+
+```json
+{
+  "status": {
+    "source": "official",
+    "sourceDate": "2026-11-25T20:19:49.000Z",
+    "fetchedAt": "…",
+    "stale": false,
+    "upstreamError": null
+  },
+  "fuels": [{ "id": "g95e5", "label": "Gasolina 95 E5", "unit": "€/l", "count": 10980, "min": 1.079, "max": 2.109, "median": 1.545 }],
+  "quality": { "received": 11550, "kept": 11550, "duplicates": 0, "missingId": 0, "invalidCoords": ["11988"], "invalidPrices": 0 },
+  "stations": [{ "id": "4375", "brand": "Nº 10.935", "lat": 39.211417, "lon": -1.539167, "prices": { "goa": 1.699, "g95e5": 1.399 }, "…": "…" }]
+}
+```
+
+Si no hay ningún dato: `503 { "error": "…" }` con `Retry-After`.
+
+## Docker
+
+```bash
+docker compose up -d --build
+```
+
+Abre http://localhost:3000. La imagen (Node 22 Alpine, salida `standalone` de Next, ~235 MB) corre como
+usuario sin privilegios y tiene healthcheck. La última información válida se guarda en el volumen
+`surtidor-data` (`/app/.data`), así que sobrevive a reinicios y a nuevas versiones de la imagen.
+
+- Variables de servidor: ponlas en un fichero `.env` junto a `docker-compose.yml` (ver `.env.example`).
+  Compose lo carga si existe.
+- `NEXT_PUBLIC_SITE_URL` y `NEXT_PUBLIC_MAP_STYLE_URL` se fijan **al construir** la imagen (Next las incrusta en
+  el código del navegador): `NEXT_PUBLIC_SITE_URL=https://tu-dominio.es docker compose build`.
+- Sin Compose:
+
+  ```bash
+  docker build -t surtidor --build-arg NEXT_PUBLIC_SITE_URL=https://tu-dominio.es .
+  docker run -d -p 3000:3000 -v surtidor-data:/app/.data surtidor
+  ```
+
+- Si la API oficial está caída y el volumen está vacío, monta una respuesta oficial descargada a mano:
+
+  ```bash
+  docker run -d -p 3000:3000 -v surtidor-data:/app/.data \
+    -v "$PWD/.data/EstacionesTerrestres.json:/app/fallback.json:ro" \
+    -e FALLBACK_RAW_FILE=fallback.json surtidor
+  ```
+
+  Basta con hacerlo una vez: los datos quedan guardados en el volumen.
+
+## Despliegue
+
+La opción recomendada es un **servidor persistente** (VPS, Railway, Render, Fly.io o cualquier sitio que ejecute
+la imagen Docker), porque la caché en memoria y el snapshot en disco funcionan tal cual. Sin Docker:
+
+```bash
+npm ci
+npm run build
+cp -r public .next/standalone/ && cp -r .next/static .next/standalone/.next/
+cd .next/standalone && NODE_ENV=production node server.js   # puerto 3000; usa PORT para cambiarlo
+```
+
+- Define las variables de `.env.example` (al menos `NEXT_PUBLIC_SITE_URL`).
+- Monta un volumen persistente para `.data/` (o cambia `SNAPSHOT_PATH`) para conservar la última información
+  válida entre reinicios.
+- Pon delante un CDN si quieres: `/api/stations` envía `Cache-Control: public, s-maxage=300, stale-while-revalidate=600`.
+
+**Vercel u otro serverless** también funciona sin cambios, con dos matices: cada instancia en frío descarga la
+API una vez y el disco es efímero (usa `SNAPSHOT_PATH=/tmp/snapshot.json`). Si la API oficial está caída en ese
+momento y la instancia no tiene datos, responderá 503.
+
+## Créditos de datos
+
+- Precios y estaciones: Ministerio para la Transición Ecológica y el Reto Demográfico (datos abiertos).
+- Geocodificación: CartoCiudad, Instituto Geográfico Nacional.
+- Cartografía: © OpenStreetMap, OpenMapTiles, OpenFreeMap.

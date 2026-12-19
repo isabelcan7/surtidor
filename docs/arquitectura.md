@@ -1,0 +1,84 @@
+# Arquitectura y decisiones
+
+## Visión general
+
+```
+API MITECO ──(cada 30 min)──► station-store (servidor Next.js)
+                                 │  normaliza + valida
+                                 │  memoria + .data/snapshot.json
+                                 ▼
+                        GET /api/stations  (≈590 KB gzip, todas las estaciones)
+                                 │
+                                 ▼
+                    Navegador: filtros, orden, tramos de precio en memoria
+                    MapLibre (WebGL, clustering) + listado paginado
+```
+
+## Decisiones
+
+| Decisión | Por qué |
+|---|---|
+| **Sin base de datos ni Redis** | Son ~11.500 estaciones (4 MB normalizadas). Caben en memoria; consultas geográficas en JS tardan milisegundos. PostGIS añadiría infraestructura sin beneficio a este tamaño. |
+| **Una descarga completa al cliente** | 590 KB comprimidos una vez; después, cambiar de carburante, filtro u orden es instantáneo y no hay más peticiones. |
+| **Snapshot en disco** (`.data/snapshot.json`) | Tras reiniciar el servidor con la API caída, se sigue sirviendo la última información válida. Escritura atómica (tmp + rename). |
+| **Stale-while-revalidate en el servidor** | Si hay datos, se responden al momento y la actualización ocurre en segundo plano. Solo la primera petición sin datos espera. |
+| **Nunca se reemplazan datos por otros más antiguos** | Protege ante respuestas antiguas o cacheadas en origen. |
+| **Respuesta mínima esperada** (`MIN_EXPECTED_STATIONS`) | Una respuesta con muy pocas estaciones se trata como incompleta y se descarta. |
+| **Fichero de respaldo opcional** (`FALLBACK_RAW_FILE`) | Si no hay ningún dato (primer arranque con la API caída) se puede cargar una respuesta oficial descargada a mano. Siempre se marca como desactualizada. |
+| **MapLibre GL + OpenFreeMap** | Mapas vectoriales en WebGL, sin clave ni coste. Ninguna estación es un nodo DOM: clustering y pastillas de precio se dibujan en el canvas. |
+| **CartoCiudad** para buscar | Geocodificador oficial del IGN, gratuito y con CORS: el navegador lo llama directamente. |
+| **Tramos de precio relativos a la zona visible** | Verde/amarillo/rojo = tercio más barato / medio / más caro de las gasolineras visibles en el mapa. Un precio «barato» en Madrid no es el mismo que en Canarias. Con menos de 3 precios no se colorea. |
+| **Cache Components de Next desactivado** | El servicio ya gestiona su caché; así el build no depende de que la API responda. |
+| **Worker de MapLibre en `public/`** | MapLibre 6 carga su worker junto al bundle y Turbopack no lo sirve; `postinstall` lo copia y se configura con `setWorkerUrl`. |
+
+## Estructura
+
+```
+src/
+  lib/            lógica pura y testeada (sin React)
+    fuels.ts        catálogo de carburantes (dinámico)
+    normalize.ts    API → modelo propio, validación, calidad de datos
+    schedule.ts     lectura de horarios y abierto/cerrado (hora peninsular / canaria)
+    query.ts        filtros, orden, tramos de precio, ahorro
+    geo.ts          distancias y límites
+    format.ts       formatos es-ES
+  server/
+    station-store.ts  descarga, caché, disco, reintentos
+    places.ts         agrupación por provincia/municipio (SEO)
+  app/
+    page.tsx                         aplicación (mapa + listado)
+    api/stations/route.ts            datos al cliente
+    gasolineras/[provincia]/[municipio]  páginas SEO renderizadas en servidor
+    sitemap.ts, robots.ts
+  components/explorer/  interfaz (mapa, listado, ficha, filtros, comparador, bottom sheet)
+  components/ui/        componentes shadcn/ui (Base UI)
+```
+
+## Flujo de actualización
+
+1. Petición entrante → `stationStore.get()`.
+2. Si no hay datos en memoria, se lee `.data/snapshot.json`.
+3. Si han pasado ≥ `REFRESH_INTERVAL_MINUTES` desde la última descarga oficial (o ≥ `RETRY_AFTER_MINUTES` tras un
+   error), se lanza una actualización (una sola a la vez).
+4. Éxito → memoria + disco. Error → se conservan los datos, se guarda el error y `status.stale` pasa a `true`
+   cuando la fecha oficial tiene más de `STALE_AFTER_MINUTES`.
+5. Sin ningún dato → 503 con el motivo. La interfaz muestra un estado de error, nunca datos inventados.
+
+La frecuencia de la aplicación (30 min) es la de publicación del Ministerio. La fecha que se muestra es siempre
+la de la publicación oficial, no la de nuestra descarga.
+
+## Plan ante caídas de la API (como la del 16/12/2026)
+
+1. Se sirve la última información válida con aviso visible y su fecha.
+2. Si es el primer arranque y no hay snapshot: descargar a mano una respuesta oficial (por ejemplo, la última
+   copia de `EstacionesTerrestres/` en Internet Archive con curl) y apuntar `FALLBACK_RAW_FILE` a ella.
+3. Cuando la API vuelve, la siguiente actualización la sustituye automáticamente.
+
+## Límites conocidos
+
+- La lista se calcula en el navegador: en móviles muy antiguos filtrar 11.000 estaciones puede tardar algo más.
+  Si fuera un problema, el siguiente paso es filtrar por zona en el servidor.
+- En despliegues serverless cada instancia tiene su propia memoria y el disco es efímero: funciona, pero cada
+  instancia en frío descarga la API una vez. Para eso conviene un servidor Node persistente o un almacén
+  compartido.
+- Favoritos y comparador viven en `localStorage` (no se sincronizan entre dispositivos).
