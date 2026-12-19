@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -82,7 +82,7 @@ describe("price history", () => {
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
-  it("deletes days that fall out of the window", async () => {
+  it("keeps old days on disk but only loads the window", async () => {
     const c = config({ days: 2 });
     writeFileSync(path.join(c.dir!, "2026-11-01.json"), JSON.stringify({ "4520": { g95e5: 1.6 } }));
     const history = createPriceHistory(c, {
@@ -93,8 +93,23 @@ describe("price history", () => {
     history.ensure();
     await history.waitForSync();
 
-    expect(existsSync(path.join(c.dir!, "2026-11-01.json"))).toBe(false);
-    expect(readdirSync(c.dir!)).toEqual([]);
+    expect(existsSync(path.join(c.dir!, "2026-11-01.json"))).toBe(true);
+    expect((await history.summary()).days).toBe(0);
+    expect(await history.forStation("4520")).toEqual([]);
+  });
+
+  it("lists the stations whose prices have not changed in a week or more", async () => {
+    const c = config({ days: 10 });
+    for (const [iso, price] of [["2026-12-08", 1.5], ["2026-12-09", 1.45], ["2026-12-10", 1.45], ["2026-12-17", 1.45]] as const) {
+      writeFileSync(path.join(c.dir!, `${iso}.json`), JSON.stringify({ a: { g95e5: price }, b: { g95e5: 1.6 } }));
+    }
+    const history = createPriceHistory(c, { fetch: vi.fn(), now: () => NOW, sleep });
+    const stations = [
+      { id: "a", prices: { g95e5: 1.45 } },
+      { id: "b", prices: { g95e5: 1.59 } },
+    ];
+
+    expect(await history.unchanged(stations, "2026-12-18")).toEqual({ a: 9 });
   });
 
   const partialDay = (fecha: string) => {

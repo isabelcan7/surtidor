@@ -7,6 +7,7 @@ export type StationsPayload = {
   fuels: FuelStats[];
   quality: DataQuality;
   stations: Station[];
+  unchanged: Record<string, number>;
 };
 
 export type Place = { label: string; lat: number; lon: number; kind: "user" | "search" };

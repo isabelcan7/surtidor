@@ -15,6 +15,7 @@ type Props = {
   selectedFuelId: string;
   sourceLabel: string;
   sourceDate: string;
+  unchangedDays: number | undefined;
   favorite: boolean;
   compared: boolean;
   now: Date;
@@ -45,6 +46,7 @@ export function StationDetail({
   selectedFuelId,
   sourceLabel,
   sourceDate,
+  unchangedDays,
   favorite,
   compared,
   now,
@@ -154,6 +156,12 @@ export function StationDetail({
           </h3>
           <span className="text-xs text-muted-foreground">vigentes a {sourceLabel}</span>
         </div>
+        {unchangedDays !== undefined && (
+          <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-800">
+            Sus precios no han cambiado en {unchangedDays} días. Puede que la gasolinera haya dejado de
+            actualizarlos: confírmalo antes de ir.
+          </p>
+        )}
         <ul className="mt-2 divide-y rounded-xl border">
           {offered.map((f) => {
             const price = s.prices[f.id];

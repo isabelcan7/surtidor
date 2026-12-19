@@ -242,6 +242,7 @@ export function Explorer() {
           selectedFuelId={fuel.id}
           sourceLabel={formatSourceDate(data.status.sourceDate, data.status.source)}
           sourceDate={data.status.sourceDate}
+          unchangedDays={data.unchanged[selected.id]}
           favorite={favoriteSet.has(selected.id)}
           compared={compare.ids.includes(selected.id)}
           now={now}
@@ -278,6 +279,7 @@ export function Explorer() {
             unit={unit}
             selectedId={selectedId}
             favorites={favoriteSet}
+            unchanged={data.unchanged}
             now={now}
             onSelect={select}
             onHover={setHoveredId}

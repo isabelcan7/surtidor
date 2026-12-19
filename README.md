@@ -18,6 +18,8 @@ Ministerio para la Transición Ecológica y el Reto Demográfico (MITECO). Sin A
 - Fecha oficial de los precios siempre visible y aviso si los datos están desactualizados.
 - Evolución del precio de cada gasolinera en los últimos 30 días (histórico diario oficial) y comparación con su
   media de la semana.
+- Aviso "Precio sin cambios en N días" en la lista y en la ficha cuando una gasolinera lleva 7 días o más con los
+  mismos precios: puede que haya dejado de actualizarlos.
 - `GET /api/health` con la fuente de datos en uso y su antigüedad, y aviso opcional por webhook cuando cambia.
 
 Documentación: [investigación de la API](docs/api-miteco.md) · [arquitectura y decisiones](docs/arquitectura.md).

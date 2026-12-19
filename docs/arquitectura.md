@@ -88,11 +88,15 @@ la de la publicación oficial, no la de nuestra descarga.
 
 - `src/server/price-history.ts` descarga el histórico diario oficial de los últimos `PRICE_HISTORY_DAYS` días
   (hasta ayer), uno cada 2 s, y guarda un fichero por día en `.data/history/AAAA-MM-DD.json` con los precios de
-  cada estación (~0,7 MB por día). Los días que salen de la ventana se borran.
+  cada estación (~0,7 MB por día, unos 240 MB al año). Los ficheros no se borran nunca: forman el archivo propio de
+  precios. En memoria solo se cargan los días de la ventana.
 - Se comprueba como mucho una vez por hora, al llegar peticiones (también las del healthcheck). Un día ya guardado
   no se vuelve a descargar; uno aún no publicado (400) se reintenta en la siguiente comprobación.
 - La ficha pide `/api/stations/{id}/history` y añade como último punto el precio actual. Mientras se descarga el
   primer arranque (unos minutos) muestra que el historial se está recopilando.
+- `/api/stations` incluye `unchanged`: para cada estación con los mismos precios (todos sus carburantes) desde hace
+  7 días o más, cuántos días lleva así, contando con los días cargados. Se calcula una vez por cada versión de los
+  datos y del historial. La lista y la ficha lo muestran como aviso.
 
 ## Plan ante caídas de la API (como la del 16/12/2026)
 

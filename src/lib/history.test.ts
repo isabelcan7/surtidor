@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fuelSeries, isoDayInMadrid, weekComparison, type HistoryPoint } from "./history";
+import { fuelSeries, isoDayInMadrid, unchangedDays, weekComparison, type HistoryPoint } from "./history";
 
 const points: HistoryPoint[] = [
   { date: "2026-12-10", prices: { g95e5: 1.5, goa: 1.4 } },
@@ -48,5 +48,25 @@ describe("weekComparison", () => {
 describe("isoDayInMadrid", () => {
   it("uses the peninsular calendar day", () => {
     expect(isoDayInMadrid("2026-12-16T23:00:00.000Z")).toBe("2026-12-17");
+  });
+});
+
+describe("unchangedDays", () => {
+  const history: HistoryPoint[] = [
+    { date: "2026-12-01", prices: { g95e5: 1.5, goa: 1.4 } },
+    { date: "2026-12-05", prices: { g95e5: 1.48, goa: 1.4 } },
+    { date: "2026-12-10", prices: { g95e5: 1.48, goa: 1.4 } },
+  ];
+
+  it("counts the days since the oldest day in a row with the same prices", () => {
+    expect(unchangedDays({ g95e5: 1.48, goa: 1.4 }, history, "2026-12-18")).toBe(13);
+  });
+
+  it("is zero when the latest day already had another price", () => {
+    expect(unchangedDays({ g95e5: 1.47, goa: 1.4 }, history, "2026-12-18")).toBe(0);
+  });
+
+  it("treats a fuel that appears or disappears as a change", () => {
+    expect(unchangedDays({ g95e5: 1.48 }, history, "2026-12-18")).toBe(0);
   });
 });

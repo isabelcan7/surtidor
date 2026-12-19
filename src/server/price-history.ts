@@ -1,6 +1,7 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import type { HistoryPoint } from "@/lib/history";
+import { type HistoryPoint, UNCHANGED_WARNING_DAYS, unchangedDays } from "@/lib/history";
+import type { Station } from "@/lib/normalize";
 import { configFromEnv, fetchSnapshot, minimumStations, recentDays, sameCount } from "./station-store";
 
 export type HistoryConfig = {
@@ -12,6 +13,8 @@ export type HistoryConfig = {
   delayMs: number;
   checkEveryMs: number;
 };
+
+type PricedStation = Pick<Station, "id" | "prices">;
 
 type DayPrices = Record<string, Record<string, number>>;
 
@@ -42,17 +45,21 @@ export function createPriceHistory(
   let loading: Promise<void> | null = null;
   let inflight: Promise<void> | null = null;
   let lastRun = -Infinity;
+  let version = 0;
+  let unchangedCache: { key: string; stations: PricedStation[]; result: Record<string, number> } | null = null;
   const enabled = Boolean(config.historyUrl) && config.days > 0;
 
   function load(): Promise<void> {
     loading ??= (async () => {
       if (!config.dir) return;
       const files = await fs.readdir(config.dir).catch(() => [] as string[]);
+      const wanted = new Set(keptDays().map((d) => d.iso));
       for (const file of files) {
         const iso = DAY_FILE.exec(file)?.[1];
-        if (!iso) continue;
+        if (!iso || !wanted.has(iso)) continue;
         try {
           days.set(iso, JSON.parse(await fs.readFile(path.join(config.dir, file), "utf8")));
+          version++;
         } catch (e) {
           console.error("[price-history] Fichero ilegible:", file, (e as Error).message);
         }
@@ -73,18 +80,22 @@ export function createPriceHistory(
     }
   }
 
-  async function prune(keep: Set<string>): Promise<void> {
+  function keptDays() {
+    return recentDays(now() - 86_400_000, config.days);
+  }
+
+  function forget(keep: Set<string>): void {
     for (const iso of [...days.keys()]) {
       if (keep.has(iso)) continue;
       days.delete(iso);
-      if (config.dir) await fs.rm(path.join(config.dir, `${iso}.json`), { force: true });
+      version++;
     }
   }
 
   async function sync(): Promise<void> {
     await load();
-    const wanted = recentDays(now() - 86_400_000, config.days);
-    await prune(new Set(wanted.map((d) => d.iso)));
+    const wanted = keptDays();
+    forget(new Set(wanted.map((d) => d.iso)));
     for (const day of wanted) {
       if (days.has(day.iso)) continue;
       try {
@@ -102,6 +113,7 @@ export function createPriceHistory(
         const data: DayPrices = {};
         for (const s of snapshot.stations) if (Object.keys(s.prices).length > 0) data[s.id] = s.prices;
         days.set(day.iso, data);
+        version++;
         await save(day.iso, data);
         await sleep(config.delayMs);
       } catch (e) {
@@ -146,13 +158,28 @@ export function createPriceHistory(
       .sort((a, b) => a.date.localeCompare(b.date));
   }
 
+  async function unchanged(stations: PricedStation[], today: string): Promise<Record<string, number>> {
+    await load();
+    const key = `${today}|${version}`;
+    if (unchangedCache?.key === key && unchangedCache.stations === stations) return unchangedCache.result;
+    const dates = [...days.keys()].sort();
+    const result: Record<string, number> = {};
+    for (const s of stations) {
+      const points = dates.flatMap((date) => (days.get(date)![s.id] ? [{ date, prices: days.get(date)![s.id] }] : []));
+      const count = unchangedDays(s.prices, points, today);
+      if (count >= UNCHANGED_WARNING_DAYS) result[s.id] = count;
+    }
+    unchangedCache = { key, stations, result };
+    return result;
+  }
+
   async function summary(): Promise<{ enabled: boolean; days: number; oldest: string | null; newest: string | null }> {
     await load();
     const dates = [...days.keys()].sort();
     return { enabled, days: dates.length, oldest: dates[0] ?? null, newest: dates.at(-1) ?? null };
   }
 
-  return { ensure, forStation, summary, waitForSync: () => inflight ?? Promise.resolve() };
+  return { ensure, forStation, unchanged, summary, waitForSync: () => inflight ?? Promise.resolve() };
 }
 
 const globalHistory = globalThis as unknown as { __priceHistory?: ReturnType<typeof createPriceHistory> };

@@ -15,12 +15,13 @@ type Props = {
   unit: string;
   selectedId: string | null;
   favorites: ReadonlySet<string>;
+  unchanged: Record<string, number>;
   now: Date;
   onSelect: (id: string) => void;
   onHover: (id: string | null) => void;
 };
 
-export function StationList({ rows, tiers, unit, selectedId, favorites, now, onSelect, onHover }: Props) {
+export function StationList({ rows, tiers, unit, selectedId, favorites, unchanged, now, onSelect, onHover }: Props) {
   const [page, setPage] = useState({ rows, visible: PAGE });
   const visible = page.rows === rows ? page.visible : PAGE;
   const sentinel = useRef<HTMLDivElement>(null);
@@ -48,6 +49,7 @@ export function StationList({ rows, tiers, unit, selectedId, favorites, now, onS
           cheapest={r.price === cheapest}
           selected={r.station.id === selectedId}
           favorite={favorites.has(r.station.id)}
+          unchangedDays={unchanged[r.station.id]}
           now={now}
           onSelect={onSelect}
           onHover={onHover}
@@ -71,6 +73,7 @@ const StationRow = memo(function StationRow({
   cheapest,
   selected,
   favorite,
+  unchangedDays,
   now,
   onSelect,
   onHover,
@@ -81,6 +84,7 @@ const StationRow = memo(function StationRow({
   cheapest: boolean;
   selected: boolean;
   favorite: boolean;
+  unchangedDays: number | undefined;
   now: Date;
   onSelect: (id: string) => void;
   onHover: (id: string | null) => void;
@@ -121,6 +125,9 @@ const StationRow = memo(function StationRow({
             {status === "closed" && <span className="text-muted-foreground">Cerrada</span>}
             {distance && <span className="text-muted-foreground">{distance}</span>}
             {s.lat === null && <span className="text-amber-700">Sin ubicación válida</span>}
+            {unchangedDays !== undefined && (
+              <span className="text-amber-700">Precio sin cambios en {unchangedDays} días</span>
+            )}
           </span>
         </span>
         <span className="shrink-0 text-right">
