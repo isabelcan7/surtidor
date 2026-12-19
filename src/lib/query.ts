@@ -1,3 +1,4 @@
+import { brandIndexOf } from "./brands";
 import { distanceKm, inBounds, type Bounds, type LngLat } from "./geo";
 import type { Station } from "./normalize";
 import { openStatus } from "./schedule";
@@ -41,13 +42,14 @@ export type Tiers = { low: number; high: number };
 
 export function selectRows(stations: Station[], fuelId: string, f: Filters, ctx: QueryContext): Row[] {
   const brands = new Set(f.brands);
+  const brandKey = brands.size ? brandIndexOf(stations).keyOf : null;
   const rows: Row[] = [];
   for (const s of stations) {
     const price = s.prices[fuelId];
     if (price === undefined) continue;
     if (f.priceMin !== null && price < f.priceMin) continue;
     if (f.priceMax !== null && price > f.priceMax) continue;
-    if (brands.size && !brands.has(s.brand)) continue;
+    if (brandKey && !brands.has(brandKey(s.brand))) continue;
     if (f.provinceId && s.provinceId !== f.provinceId) continue;
     if (f.favoritesOnly && !ctx.favorites.has(s.id)) continue;
     const hasCoords = s.lat !== null && s.lon !== null;

@@ -56,7 +56,7 @@ export function configFromEnv(env: NodeJS.ProcessEnv = process.env): StoreConfig
     retryMs: minutes(num(env.RETRY_AFTER_MINUTES, 5)),
     staleAfterMs: minutes(num(env.STALE_AFTER_MINUTES, 90)),
     timeoutMs: num(env.UPSTREAM_TIMEOUT_SECONDS, 90) * 1000,
-    minStations: num(env.MIN_EXPECTED_STATIONS, 5000),
+    minStations: num(env.MIN_EXPECTED_STATIONS, 10000),
   };
 }
 
@@ -210,7 +210,8 @@ export function createStationStore(
   async function get(): Promise<{ snapshot: Snapshot; status: DataStatus }> {
     if (!diskLoaded) {
       diskLoaded = true;
-      current = (await readDisk()) ?? current;
+      const stored = await readDisk();
+      if (stored && stored.snapshot.stations.length >= config.minStations) current = stored;
     }
     if (isDue() && !inflight) {
       inflight = refresh().finally(() => {

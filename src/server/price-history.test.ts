@@ -14,6 +14,7 @@ function config(overrides: Partial<HistoryConfig> = {}): HistoryConfig {
     dir: mkdtempSync(path.join(tmpdir(), "surtidor-history-")),
     days: 3,
     timeoutMs: 1000,
+    minStations: 1,
     delayMs: 0,
     checkEveryMs: 60 * 60_000,
     ...overrides,

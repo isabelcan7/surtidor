@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Slider } from "@/components/ui/slider";
+import { brandIndexOf } from "@/lib/brands";
 import type { FuelStats } from "@/lib/fuels";
 import { formatPrice, titleCase } from "@/lib/format";
 import type { Station } from "@/lib/normalize";
@@ -48,17 +49,21 @@ export function FiltersPanel({ filters, stations, fuel, hasOrigin, onChange, onP
   }, [stations]);
 
   const brands = useMemo(() => {
+    const { keyOf, labelOf } = brandIndexOf(stations);
     const counts = new Map<string, number>();
     for (const s of stations) {
-      if (s.prices[fuel.id] === undefined || !s.brand) continue;
+      if (s.prices[fuel.id] === undefined) continue;
       if (filters.provinceId && s.provinceId !== filters.provinceId) continue;
-      counts.set(s.brand, (counts.get(s.brand) ?? 0) + 1);
+      const key = keyOf(s.brand);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
     }
-    return [...counts].sort((a, b) => b[1] - a[1]);
+    return [...counts]
+      .map(([key, count]) => [key, labelOf(key), count] as const)
+      .sort((a, b) => b[2] - a[2]);
   }, [stations, fuel.id, filters.provinceId]);
 
   const q = brandQuery.trim().toLocaleLowerCase("es");
-  const matching = q ? brands.filter(([b]) => b.toLocaleLowerCase("es").includes(q)) : brands;
+  const matching = q ? brands.filter(([, label]) => label.toLocaleLowerCase("es").includes(q)) : brands;
   const shownBrands = showAllBrands || q ? matching.slice(0, 200) : matching.slice(0, BRANDS_COLLAPSED);
   const selectedBrands = new Set(filters.brands);
 
@@ -173,7 +178,7 @@ export function FiltersPanel({ filters, stations, fuel, hasOrigin, onChange, onP
         </div>
         <Input placeholder="Buscar marca" value={brandQuery} onChange={(e) => setBrandQuery(e.target.value)} />
         <ul className="space-y-0.5">
-          {shownBrands.map(([brand, count]) => (
+          {shownBrands.map(([brand, label, count]) => (
             <li key={brand}>
               <label className="flex cursor-pointer items-center gap-2.5 rounded-md px-1 py-1 text-sm hover:bg-muted/60">
                 <Checkbox
@@ -182,7 +187,7 @@ export function FiltersPanel({ filters, stations, fuel, hasOrigin, onChange, onP
                     set({ brands: v === true ? [...filters.brands, brand] : filters.brands.filter((b) => b !== brand) })
                   }
                 />
-                <span className="flex-1 truncate">{brand}</span>
+                <span className="flex-1 truncate">{label}</span>
                 <span className="text-xs tabular-nums text-muted-foreground">{count}</span>
               </label>
             </li>

@@ -269,4 +269,17 @@ describe("station store", () => {
     await noWebhook.get();
     expect(quiet.mock.calls.every(([url]) => String(url).startsWith("https://official.test/"))).toBe(true);
   });
+
+  it("ignores a stored snapshot with fewer stations than the minimum and refreshes instead", async () => {
+    const snapshotPath = path.join(mkdtempSync(path.join(tmpdir(), "surtidor-")), "snapshot.json");
+    const partial = createStationStore(config({ snapshotPath }), { fetch: vi.fn(async () => json(sample)), now: clock().now });
+    await partial.get();
+    await new Promise((r) => setTimeout(r, 50));
+
+    const strict = createStationStore(config({ snapshotPath, minStations: 1000 }), {
+      fetch: vi.fn(async () => new Response("", { status: 503 })),
+      now: clock().now,
+    });
+    await expect(strict.get()).rejects.toThrow(DataUnavailableError);
+  });
 });

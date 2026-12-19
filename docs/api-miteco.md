@@ -13,6 +13,8 @@ reales de la API; nada está inventado.
   (hora de un dígito y sin hora real: es un dato por día). El del día en curso devuelve 400 hasta que se publica.
 - `EstacionesTerrestres/` y sus filtros respondían `ResultadoConsulta: "OK"` con la fecha actual pero
   `ListaEESSPrecio: []`. La aplicación lo trata como respuesta incompleta y pasa al histórico diario.
+- El 18/12/2026 a las 14:30 el endpoint en tiempo real devolvió 5.609 estaciones, la mitad de un día completo
+  (~11.570 en el histórico). Por eso el mínimo aceptado es 10.000.
 - El dominio antiguo sigue en 503.
 
 ## Disponibilidad durante la investigación inicial

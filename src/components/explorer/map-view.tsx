@@ -388,7 +388,11 @@ export function MapView({ rows, tiers, selectedId, hoveredId, place, onSelect, o
   }, [place]);
 
   return (
-    <div className="absolute inset-0" role="region" aria-label="Mapa de gasolineras">
+    <div className="absolute inset-0" role="region" aria-label="Mapa de gasolineras" aria-describedby="map-keyboard-hint">
+      <p id="map-keyboard-hint" className="sr-only">
+        Con el teclado, recorre las gasolineras desde la lista: cada una se resalta en el mapa. En el mapa, las flechas
+        lo desplazan y las teclas más y menos cambian el zoom.
+      </p>
       <div ref={container} className="h-full w-full" />
     </div>
   );

@@ -23,7 +23,7 @@ API MITECO ──(cada 30 min)──► station-store (servidor Next.js)
 | **Snapshot en disco** (`.data/snapshot.json`) | Tras reiniciar el servidor con la API caída, se sigue sirviendo la última información válida. Escritura atómica (tmp + rename). |
 | **Stale-while-revalidate en el servidor** | Si hay datos, se responden al momento y la actualización ocurre en segundo plano. Solo la primera petición sin datos espera. |
 | **Nunca se reemplazan datos por otros más antiguos** | Protege ante respuestas antiguas o cacheadas en origen. |
-| **Respuesta mínima esperada** (`MIN_EXPECTED_STATIONS`) | Una respuesta con muy pocas estaciones se trata como incompleta y se descarta. |
+| **Respuesta mínima esperada** (`MIN_EXPECTED_STATIONS`, 10.000) | Una respuesta con menos estaciones se trata como incompleta y se descarta, también si es la copia guardada en disco. Un día completo tiene unas 11.570; el 18/12/2026 la API en tiempo real llegó a devolver solo 5.609. |
 | **Fichero de respaldo opcional** (`FALLBACK_RAW_FILE`) | Si no hay ningún dato (primer arranque con la API caída) se puede cargar una respuesta oficial descargada a mano. Siempre se marca como desactualizada. |
 | **MapLibre GL + OpenFreeMap** | Mapas vectoriales en WebGL, sin clave ni coste. Ninguna estación es un nodo DOM: clustering y pastillas de precio se dibujan en el canvas. |
 | **CartoCiudad** para buscar | Geocodificador oficial del IGN, gratuito y con CORS: el navegador lo llama directamente. |

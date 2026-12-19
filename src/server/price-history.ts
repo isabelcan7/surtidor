@@ -8,6 +8,7 @@ export type HistoryConfig = {
   dir: string | null;
   days: number;
   timeoutMs: number;
+  minStations: number;
   delayMs: number;
   checkEveryMs: number;
 };
@@ -24,6 +25,7 @@ export function historyConfigFromEnv(env: NodeJS.ProcessEnv = process.env): Hist
     dir: env.PRICE_HISTORY_DIR === "" ? null : (env.PRICE_HISTORY_DIR ?? ".data/history"),
     days: Number.isFinite(days) ? Math.max(0, Math.min(days, 90)) : 30,
     timeoutMs: store.timeoutMs,
+    minStations: store.minStations,
     delayMs: 2000,
     checkEveryMs: 60 * 60_000,
   };
@@ -89,7 +91,7 @@ export function createPriceHistory(
           fetch: deps.fetch,
           timeoutMs: config.timeoutMs,
         });
-        if (snapshot.stations.length === 0) continue;
+        if (snapshot.stations.length < config.minStations) throw new Error(`incompleto: ${snapshot.stations.length} estaciones`);
         const data: DayPrices = {};
         for (const s of snapshot.stations) if (Object.keys(s.prices).length > 0) data[s.id] = s.prices;
         days.set(day.iso, data);

@@ -31,14 +31,24 @@ export function StaleBanner({ status, compact = false }: { status: DataStatus; c
   if (!status.stale) return null;
   if (compact) {
     return (
-      <p role="status" className="mx-5 mb-2 flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
-        <AlertTriangle className="size-3.5 shrink-0" />
-        <span>
-          <strong className="font-semibold">Desactualizado:</strong> precios del{" "}
-          {formatSourceDate(status.sourceDate, status.source)} ({formatAge(status.sourceDate)}).{" "}
-          {status.source === "daily" ? "Histórico diario oficial." : "La API oficial no responde."}
-        </span>
-      </p>
+      <details role="status" className="group mx-5 mb-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
+        <summary className="flex cursor-pointer list-none items-center gap-2 [&::-webkit-details-marker]:hidden">
+          <AlertTriangle className="size-3.5 shrink-0" aria-hidden />
+          <span className="flex-1 truncate">
+            <strong className="font-semibold">Desactualizado</strong> · precios del{" "}
+            {formatSourceDate(status.sourceDate, status.source)}
+          </span>
+          <span className="shrink-0 underline underline-offset-2 group-open:hidden">Más</span>
+        </summary>
+        <p className="mt-1.5 leading-relaxed">
+          {status.source === "daily"
+            ? "La API oficial del Ministerio no está publicando los precios en tiempo real. Mostramos su histórico diario oficial"
+            : status.source === "file"
+              ? "La API oficial del Ministerio no responde. Mostramos una copia guardada de esa API"
+              : "No hemos podido actualizar desde la API oficial. Mostramos la última información válida"}{" "}
+          ({formatAge(status.sourceDate)}). Los precios actuales pueden ser distintos.
+        </p>
+      </details>
     );
   }
   return (
