@@ -299,4 +299,47 @@ describe("station store", () => {
     expect(snapshot.stations).toHaveLength(sample.ListaEESSPrecio.length);
     expect(status.upstreamError).toMatch(/incompleta: 8 estaciones \(mínimo esperado 15\)/);
   });
+
+  it("accepts a smaller response when the daily history confirms the drop", async () => {
+    const half = (fecha: string) => ({ ...withDate(fecha), ListaEESSPrecio: sample.ListaEESSPrecio.slice(0, 8) });
+    const fetch = vi.fn(async (input: RequestInfo | URL) => json(String(input) === OFFICIAL ? sample : half("24/11/2026 0:00:00")));
+    const c = clock();
+    const store = createStationStore(config({ historyUrl: HISTORY }), { fetch, now: c.now });
+    await store.get();
+
+    fetch.mockImplementation(async (input: RequestInfo | URL) =>
+      json(String(input) === OFFICIAL ? half("25/11/2026 22:00:00") : half("24/11/2026 0:00:00")),
+    );
+    c.advance(31 * 60_000);
+    await store.get();
+    await store.waitForRefresh();
+
+    const { snapshot, status } = await store.get();
+    expect(snapshot.stations).toHaveLength(8);
+    expect(status).toMatchObject({ source: "official", upstreamError: null });
+  });
+
+  it("sends one alert when it discards a smaller response the history does not confirm", async () => {
+    const webhook = "https://hooks.test/alert";
+    const fetch = vi.fn<typeof globalThis.fetch>(async (input) =>
+      String(input) === webhook ? new Response("ok") : String(input) === OFFICIAL ? json(sample) : new Response("", { status: 400 }),
+    );
+    const c = clock();
+    const store = createStationStore(config({ historyUrl: HISTORY, alertWebhookUrl: webhook }), { fetch, now: c.now });
+    await store.get();
+
+    const half = { ...withDate("25/11/2026 22:00:00"), ListaEESSPrecio: sample.ListaEESSPrecio.slice(0, 8) };
+    fetch.mockImplementation(async (input) =>
+      String(input) === webhook ? new Response("ok") : String(input) === OFFICIAL ? json(half) : new Response("", { status: 400 }),
+    );
+    for (let i = 0; i < 2; i++) {
+      c.advance(31 * 60_000);
+      await store.get();
+      await store.waitForRefresh();
+    }
+
+    const alerts = fetch.mock.calls.filter(([input]) => String(input) === webhook);
+    expect(alerts).toHaveLength(1);
+    expect(JSON.parse(String(alerts[0][1]?.body)).text).toMatch(/descarta una respuesta con 8 estaciones/);
+  });
 });

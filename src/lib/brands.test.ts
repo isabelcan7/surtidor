@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { brandIndexOf, createBrandIndex, NO_BRAND } from "./brands";
+import { brandIndexOf, chainCandidates, createBrandIndex, NO_BRAND } from "./brands";
 
 const chain = (name: string, count = 8) => Array.from({ length: count }, () => name);
 
@@ -53,6 +53,13 @@ describe("createBrandIndex", () => {
   it("labels a group with the chain's own spelling or the most common variant", () => {
     expect(index.labelOf(index.keyOf("REPSOL BUTANO"))).toBe("REPSOL");
     expect(index.labelOf(index.keyOf("ALIARA ENERGÍA"))).toBe("ALIARA ENERGIA");
+  });
+});
+
+describe("chainCandidates", () => {
+  it("lists frequent names that other names start with and that have not been reviewed yet", () => {
+    const brands = [...chain("NUEVAOIL"), "NUEVAOIL TOLEDO", ...chain("REPSOL"), "REPSOL BUTANO", ...chain("BLANCA"), "BLANCA ENERGY", "SOLO 1"];
+    expect(chainCandidates(brands)).toEqual([{ name: "NUEVAOIL", stations: 8, variants: ["NUEVAOIL TOLEDO"] }]);
   });
 });
 

@@ -5,7 +5,7 @@ import { formatPrice } from "@/lib/format";
 import { average, provinces } from "@/server/places";
 import { loadStations, openGraph } from "@/server/seo";
 
-export const revalidate = 1800;
+export const dynamic = "force-dynamic";
 
 const title = "Gasolineras por provincia";
 const description = "Precio medio de la gasolina y el gasóleo en cada provincia de España, con datos oficiales del Ministerio.";

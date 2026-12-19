@@ -49,6 +49,12 @@ export function minimumStations(floor: number, previousCount?: number): number {
   return Math.max(floor, Math.ceil((previousCount ?? 0) * MIN_STATIONS_RATIO));
 }
 
+export const SAME_COUNT_TOLERANCE = 0.02;
+
+export function sameCount(a: number, b: number): boolean {
+  return Math.abs(a - b) <= Math.max(a, b) * SAME_COUNT_TOLERANCE;
+}
+
 export function configFromEnv(env: NodeJS.ProcessEnv = process.env): StoreConfig {
   const officialUrl = env.MITECO_API_URL || `${MITECO_BASE}/EstacionesTerrestres/`;
   const num = (v: string | undefined, d: number) => (v && Number.isFinite(Number(v)) ? Number(v) : d);
@@ -102,27 +108,59 @@ export function createStationStore(
   let inflight: Promise<void> | null = null;
   let lastAttempt = -Infinity;
   let lastError: string | null = null;
+  let lastAlert: string | null = null;
+  const historyCounts = new Map<string, number>();
 
   async function readFallbackFile(file: string): Promise<Snapshot> {
-    return validate(normalize(JSON.parse((await fs.readFile(file, "utf8")).replace(/^\uFEFF/, ""))));
+    return check(normalize(JSON.parse((await fs.readFile(file, "utf8")).replace(/^\uFEFF/, ""))), "file", null);
   }
 
-  function validate(snapshot: Snapshot): Snapshot {
+  async function historyCount(url: string): Promise<number> {
+    const known = historyCounts.get(url);
+    if (known !== undefined) return known;
+    const count = (await fetchSnapshot(url, { fetch: doFetch, timeoutMs: config.timeoutMs })).stations.length;
+    historyCounts.set(url, count);
+    return count;
+  }
+
+  async function confirmedByHistory(count: number, url: string): Promise<boolean> {
+    if (!config.historyUrl) return false;
+    for (const day of recentDays(now())) {
+      const historyUrl = `${config.historyUrl}${day.path}`;
+      if (historyUrl === url) continue;
+      try {
+        return sameCount(await historyCount(historyUrl), count);
+      } catch {
+        continue;
+      }
+    }
+    return false;
+  }
+
+  async function check(snapshot: Snapshot, source: DataSource, url: string | null): Promise<Snapshot> {
+    const count = snapshot.stations.length;
     const minimum = minimumStations(config.minStations, current?.snapshot.stations.length);
-    if (snapshot.stations.length < minimum) {
-      throw new InvalidSourceError(
-        `Respuesta incompleta: ${snapshot.stations.length} estaciones (mínimo esperado ${minimum})`,
+    if (count >= minimum) return snapshot;
+    if (count >= config.minStations) {
+      if (url && (await confirmedByHistory(count, url))) return snapshot;
+      void alertOnce(
+        `Surtidor: se descarta una respuesta con ${count} estaciones (fuente: ${SOURCE_LABEL[source]}). Se esperaban al menos ${minimum} y el histórico diario no confirma la bajada.`,
       );
     }
-    return snapshot;
+    throw new InvalidSourceError(`Respuesta incompleta: ${count} estaciones (mínimo esperado ${minimum})`);
   }
 
-  async function download(url: string): Promise<Snapshot> {
-    return validate(await fetchSnapshot(url, { fetch: doFetch, timeoutMs: config.timeoutMs }));
+  async function download(url: string, source: DataSource): Promise<Snapshot> {
+    return check(await fetchSnapshot(url, { fetch: doFetch, timeoutMs: config.timeoutMs }), source, url);
   }
 
-  async function notifySourceChange(from: DataSource, to: DataSource): Promise<void> {
-    const text = `Surtidor: los precios pasan de ${SOURCE_LABEL[from]} a ${SOURCE_LABEL[to]}.`;
+  async function alertOnce(text: string): Promise<void> {
+    if (text === lastAlert) return;
+    lastAlert = text;
+    await notify(text);
+  }
+
+  async function notify(text: string): Promise<void> {
     console.info("[station-store]", text);
     if (!config.alertWebhookUrl) return;
     try {
@@ -163,7 +201,9 @@ export function createStationStore(
     if (current && Date.parse(snapshot.sourceDate) < Date.parse(current.snapshot.sourceDate)) return false;
     const previous = current?.source;
     current = { snapshot, source, fetchedAt: now() };
-    if (previous && previous !== source) void notifySourceChange(previous, source);
+    if (previous && previous !== source) {
+      void notify(`Surtidor: los precios pasan de ${SOURCE_LABEL[previous]} a ${SOURCE_LABEL[source]}.`);
+    }
     void writeDisk(current);
     return true;
   }
@@ -174,7 +214,7 @@ export function createStationStore(
     for (const day of recentDays(now())) {
       if (day.iso <= currentDay) return;
       try {
-        accept(await download(`${baseUrl}${day.path}`), "daily");
+        accept(await download(`${baseUrl}${day.path}`, "daily"), "daily");
         return;
       } catch (e) {
         historyError = `${day.path}: ${(e as Error).message}`;
@@ -189,7 +229,7 @@ export function createStationStore(
   async function refresh(): Promise<void> {
     lastAttempt = now();
     try {
-      accept(await download(config.officialUrl), "official");
+      accept(await download(config.officialUrl, "official"), "official");
       lastError = null;
       return;
     } catch (e) {

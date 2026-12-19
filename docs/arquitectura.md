@@ -23,7 +23,7 @@ API MITECO ──(cada 30 min)──► station-store (servidor Next.js)
 | **Snapshot en disco** (`.data/snapshot.json`) | Tras reiniciar el servidor con la API caída, se sigue sirviendo la última información válida. Escritura atómica (tmp + rename). |
 | **Stale-while-revalidate en el servidor** | Si hay datos, se responden al momento y la actualización ocurre en segundo plano. Solo la primera petición sin datos espera. |
 | **Nunca se reemplazan datos por otros más antiguos** | Protege ante respuestas antiguas o cacheadas en origen. |
-| **Respuesta mínima esperada** | Una respuesta se descarta si tiene menos del 90 % de las estaciones de los datos que ya se están mostrando, o menos de `MIN_EXPECTED_STATIONS` (5.000) si aún no hay datos. Así un cambio real y gradual del número de gasolineras se acepta, pero una respuesta a medias no sustituye a una completa. Un día completo tiene unas 11.570; el 18/12/2026 la API en tiempo real llegó a devolver solo 5.609. El historial aplica la misma regla frente al último día guardado. |
+| **Respuesta mínima esperada** | Una respuesta se descarta si tiene menos del 90 % de las estaciones de los datos que ya se están mostrando, o menos de `MIN_EXPECTED_STATIONS` (5.000) si aún no hay datos. Una bajada mayor solo se acepta si el histórico diario oficial de otro día tiene casi las mismas estaciones (±2 %): así una bajada real se acepta y una respuesta a medias no sustituye a una completa. Si se descarta, se avisa por log y webhook. Un día completo tiene unas 11.570; el 18/12/2026 la API en tiempo real llegó a devolver solo 5.609. El historial aplica la misma regla frente al último día guardado, y confirma con el día anterior. |
 | **Fichero de respaldo opcional** (`FALLBACK_RAW_FILE`) | Si no hay ningún dato (primer arranque con la API caída) se puede cargar una respuesta oficial descargada a mano. Siempre se marca como desactualizada. |
 | **MapLibre GL + OpenFreeMap** | Mapas vectoriales en WebGL, sin clave ni coste. Ninguna estación es un nodo DOM: clustering y pastillas de precio se dibujan en el canvas. |
 | **CartoCiudad** para buscar | Geocodificador oficial del IGN, gratuito y con CORS: el navegador lo llama directamente. |
@@ -74,11 +74,12 @@ la de la publicación oficial, no la de nuestra descarga.
 
 ## Páginas SEO
 
-- `/gasolineras`, cada provincia y cada municipio se generan una vez y se guardan 30 minutos (`revalidate = 1800`).
-  Pasado ese tiempo, la siguiente visita recibe la copia guardada y la página se regenera por detrás.
-- `/gasolineras` se genera ya en `next build`, así que el build descarga los datos oficiales (unos 15 s). Si en
-  20 s no hay datos, la página se genera con el aviso de "no disponible" y se rehace en la siguiente regeneración.
-  Las provincias y municipios se generan en la primera visita.
+- Cada provincia y cada municipio se genera en su primera visita y se guarda (`revalidate = 1800`). Cuando
+  `/api/health` o `/api/stations` ven datos nuevos (otra fecha, otra fuente o cambio de desactualizado), marcan todas
+  las páginas de `/gasolineras` como caducadas y la siguiente visita las rehace. Si no llega nada nuevo, se rehacen
+  igualmente cada 30 minutos.
+- `/gasolineras` (la lista de provincias) se calcula en cada visita: es una sola página, tarda milisegundos y así
+  `next build` no necesita descargar datos del Ministerio.
 - Cada provincia y municipio lleva una lista `ItemList` de `GasStation` (schema.org) con dirección, coordenadas,
   horario y precios, y una imagen para compartir (`opengraph-image`) con la media y el precio más bajo de la
   gasolina 95 y el gasóleo A.

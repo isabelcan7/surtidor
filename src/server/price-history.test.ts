@@ -97,12 +97,17 @@ describe("price history", () => {
     expect(readdirSync(c.dir!)).toEqual([]);
   });
 
-  it("does not store a day with far fewer stations than the latest stored day", async () => {
+  const partialDay = (fecha: string) => {
+    const full = day(fecha, "1,459");
+    return { ...full, ListaEESSPrecio: full.ListaEESSPrecio.slice(0, 8) };
+  };
+
+  it("does not store a day with far fewer stations than the latest stored day unless the day before agrees", async () => {
     const fetch = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.endsWith("17-12-2026")) return json(day("17/12/2026 0:00:00", "1,449"));
-      const partial = day("16/12/2026 0:00:00", "1,459");
-      return json({ ...partial, ListaEESSPrecio: partial.ListaEESSPrecio.slice(0, 8) });
+      if (url.endsWith("16-12-2026")) return json(partialDay("16/12/2026 0:00:00"));
+      return new Response("", { status: 400 });
     });
     const history = createPriceHistory(config(), { fetch, now: () => NOW, sleep });
 
@@ -110,6 +115,20 @@ describe("price history", () => {
     await history.waitForSync();
 
     expect((await history.summary()).days).toBe(1);
+  });
+
+  it("stores a smaller day when the day before has the same number of stations", async () => {
+    const fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("17-12-2026")) return json(day("17/12/2026 0:00:00", "1,449"));
+      return json(partialDay(`${url.slice(-10).replace(/-/g, "/")} 0:00:00`));
+    });
+    const history = createPriceHistory(config(), { fetch, now: () => NOW, sleep });
+
+    history.ensure();
+    await history.waitForSync();
+
+    expect((await history.summary()).days).toBe(3);
   });
 
   it("does nothing when disabled", async () => {

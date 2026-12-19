@@ -49,6 +49,27 @@ const CHAINS = [
   "VALCARCE",
 ].sort((a, b) => a.length - b.length);
 
+const NOT_CHAINS = ["BLANCA"];
+
+export type ChainCandidate = { name: string; stations: number; variants: string[] };
+
+export function chainCandidates(brands: Iterable<string>, minStations = 8): ChainCandidate[] {
+  const counts = new Map<string, number>();
+  for (const brand of brands) {
+    const words = fold(brand);
+    if (words) counts.set(words, (counts.get(words) ?? 0) + 1);
+  }
+  const reviewed = new Set([...CHAINS, ...NOT_CHAINS]);
+  const candidates: ChainCandidate[] = [];
+  for (const [name, stations] of counts) {
+    if (stations < minStations || reviewed.has(name) || compact(name) === NO_BRAND) continue;
+    if (CHAINS.some((c) => name.startsWith(`${c} `))) continue;
+    const variants = [...counts.keys()].filter((w) => w.startsWith(`${name} `));
+    if (variants.length) candidates.push({ name, stations, variants });
+  }
+  return candidates.sort((a, b) => b.stations - a.stations);
+}
+
 export type BrandIndex = {
   keyOf: (brand: string) => string;
   labelOf: (key: string) => string;

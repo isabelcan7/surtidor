@@ -103,13 +103,19 @@ Si no hay ningún dato: `503 { "error": "…" }` con `Retry-After`.
 `GET /api/stations/{id}/history` → `{ "points": [{ "date": "2026-12-17", "prices": { "g95e5": 1.449 } }], "collectedDays": 30 }`
 
 `GET /api/health` → `200 { "status": "ok" | "stale", "source": "official" | "daily" | "file", "sourceDate", "ageMinutes",
-"upstreamError", "history": { "days", "oldest", "newest" } }`, o `503 { "status": "down" }` si no hay datos. El
-healthcheck de Docker usa esta ruta, así que también mantiene los datos al día aunque nadie visite la web.
+"upstreamError", "history": { "days", "oldest", "newest" }, "brandCandidates": [...] }`, o `503 { "status": "down" }`
+si no hay datos. El healthcheck de Docker usa esta ruta, así que también mantiene los datos al día aunque nadie visite
+la web, y marca las páginas SEO para regenerarse en cuanto llegan precios nuevos.
+
+`brandCandidates` lista rótulos frecuentes (8 gasolineras o más) por los que empiezan otros rótulos y que aún no están
+revisados en `src/lib/brands.ts`. Si alguno es una cadena, añádelo a `CHAINS`; si no, a `NOT_CHAINS`. También se
+escriben en el log al llegar datos nuevos.
 
 ### Avisos
 
 Cada cambio de fuente (por ejemplo, de histórico diario a tiempo real cuando el Ministerio vuelve a publicar) se
-escribe en el log. Si defines `ALERT_WEBHOOK_URL`, además se envía un `POST {"text": "…"}`, compatible con los
+escribe en el log, y también cada respuesta descartada por traer bastantes menos gasolineras que los datos actuales
+sin que el histórico diario confirme la bajada (una vez por mensaje distinto). Si defines `ALERT_WEBHOOK_URL`, además se envía un `POST {"text": "…"}`, compatible con los
 incoming webhooks de Slack. Sin esa variable no se envía nada.
 
 ## Docker

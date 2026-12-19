@@ -1,7 +1,7 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import type { HistoryPoint } from "@/lib/history";
-import { configFromEnv, fetchSnapshot, minimumStations, recentDays } from "./station-store";
+import { configFromEnv, fetchSnapshot, minimumStations, recentDays, sameCount } from "./station-store";
 
 export type HistoryConfig = {
   historyUrl: string | null;
@@ -38,6 +38,7 @@ export function createPriceHistory(
   const now = deps.now ?? Date.now;
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const days = new Map<string, DayPrices>();
+  const downloadedCounts = new Map<string, number>();
   let loading: Promise<void> | null = null;
   let inflight: Promise<void> | null = null;
   let lastRun = -Infinity;
@@ -91,10 +92,12 @@ export function createPriceHistory(
           fetch: deps.fetch,
           timeoutMs: config.timeoutMs,
         });
+        const count = snapshot.stations.length;
+        downloadedCounts.set(day.path, count);
         const latest = [...days.keys()].sort().at(-1);
         const minimum = minimumStations(config.minStations, latest ? Object.keys(days.get(latest)!).length : undefined);
-        if (snapshot.stations.length < minimum) {
-          throw new Error(`incompleto: ${snapshot.stations.length} estaciones (mínimo ${minimum})`);
+        if (count < minimum && !(count >= config.minStations && (await confirmedByPreviousDay(day.iso, count)))) {
+          throw new Error(`incompleto: ${count} estaciones (mínimo ${minimum})`);
         }
         const data: DayPrices = {};
         for (const s of snapshot.stations) if (Object.keys(s.prices).length > 0) data[s.id] = s.prices;
@@ -105,6 +108,24 @@ export function createPriceHistory(
         console.error(`[price-history] ${day.path}:`, (e as Error).message);
       }
     }
+  }
+
+  async function confirmedByPreviousDay(iso: string, count: number): Promise<boolean> {
+    const previous = recentDays(Date.parse(`${iso}T12:00:00Z`), 2)[1];
+    let previousCount = downloadedCounts.get(previous.path);
+    if (previousCount === undefined) {
+      try {
+        const snapshot = await fetchSnapshot(`${config.historyUrl}${previous.path}`, {
+          fetch: deps.fetch,
+          timeoutMs: config.timeoutMs,
+        });
+        previousCount = snapshot.stations.length;
+        downloadedCounts.set(previous.path, previousCount);
+      } catch {
+        return false;
+      }
+    }
+    return sameCount(previousCount, count);
   }
 
   function ensure(): void {

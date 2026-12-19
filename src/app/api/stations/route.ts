@@ -1,4 +1,5 @@
 import { priceHistory } from "@/server/price-history";
+import { refreshSeoPages } from "@/server/seo";
 import { DataUnavailableError, stationStore } from "@/server/station-store";
 
 export const dynamic = "force-dynamic";
@@ -7,6 +8,7 @@ export async function GET() {
   priceHistory.ensure();
   try {
     const { snapshot, status } = await stationStore.get();
+    refreshSeoPages(status);
     return Response.json(
       { status, fuels: snapshot.fuels, quality: snapshot.quality, stations: snapshot.stations },
       { headers: { "Cache-Control": "public, max-age=60, s-maxage=300, stale-while-revalidate=600" } },
