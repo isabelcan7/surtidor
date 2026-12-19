@@ -19,12 +19,18 @@ describe("createBrandIndex", () => {
     "ALIARA ENERGIA",
     "(SIN RÓTULO)",
     "-",
+    ...chain("BLANCA"),
+    "BLANCA ENERGY",
   ]);
 
   it("groups station names that start with a chain under that chain", () => {
     expect(index.keyOf("REPSOL BUTANO")).toBe(index.keyOf("REPSOL"));
     expect(index.keyOf("BP OIL ESPAÑA, S.A.U.")).toBe(index.keyOf("BP"));
     expect(index.keyOf("GM OIL ELCHE")).toBe(index.keyOf("GM OIL"));
+  });
+
+  it("only groups by prefix under the reviewed chains", () => {
+    expect(index.keyOf("BLANCA ENERGY")).not.toBe(index.keyOf("BLANCA"));
   });
 
   it("does not match a chain name inside another word", () => {

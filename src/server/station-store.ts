@@ -43,6 +43,12 @@ export function recentDays(nowMs: number, count = 3): { iso: string; path: strin
   });
 }
 
+export const MIN_STATIONS_RATIO = 0.9;
+
+export function minimumStations(floor: number, previousCount?: number): number {
+  return Math.max(floor, Math.ceil((previousCount ?? 0) * MIN_STATIONS_RATIO));
+}
+
 export function configFromEnv(env: NodeJS.ProcessEnv = process.env): StoreConfig {
   const officialUrl = env.MITECO_API_URL || `${MITECO_BASE}/EstacionesTerrestres/`;
   const num = (v: string | undefined, d: number) => (v && Number.isFinite(Number(v)) ? Number(v) : d);
@@ -56,7 +62,7 @@ export function configFromEnv(env: NodeJS.ProcessEnv = process.env): StoreConfig
     retryMs: minutes(num(env.RETRY_AFTER_MINUTES, 5)),
     staleAfterMs: minutes(num(env.STALE_AFTER_MINUTES, 90)),
     timeoutMs: num(env.UPSTREAM_TIMEOUT_SECONDS, 90) * 1000,
-    minStations: num(env.MIN_EXPECTED_STATIONS, 10000),
+    minStations: num(env.MIN_EXPECTED_STATIONS, 5000),
   };
 }
 
@@ -102,9 +108,10 @@ export function createStationStore(
   }
 
   function validate(snapshot: Snapshot): Snapshot {
-    if (snapshot.stations.length < config.minStations) {
+    const minimum = minimumStations(config.minStations, current?.snapshot.stations.length);
+    if (snapshot.stations.length < minimum) {
       throw new InvalidSourceError(
-        `Respuesta incompleta: ${snapshot.stations.length} estaciones (mínimo esperado ${config.minStations})`,
+        `Respuesta incompleta: ${snapshot.stations.length} estaciones (mínimo esperado ${minimum})`,
       );
     }
     return snapshot;

@@ -3,18 +3,22 @@ import Link from "next/link";
 import { SeoShell, Unavailable } from "@/components/seo/seo-shell";
 import { formatPrice } from "@/lib/format";
 import { average, provinces } from "@/server/places";
-import { stationStore } from "@/server/station-store";
+import { loadStations, openGraph } from "@/server/seo";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 1800;
+
+const title = "Gasolineras por provincia";
+const description = "Precio medio de la gasolina y el gasóleo en cada provincia de España, con datos oficiales del Ministerio.";
 
 export const metadata: Metadata = {
-  title: "Gasolineras por provincia",
-  description: "Precio medio de la gasolina y el gasóleo en cada provincia de España, con datos oficiales del Ministerio.",
+  title,
+  description,
   alternates: { canonical: "/gasolineras" },
+  openGraph: openGraph(title, description, "/gasolineras"),
 };
 
 export default async function ProvincesPage() {
-  const data = await stationStore.get().catch(() => null);
+  const data = await loadStations();
   if (!data) return <Unavailable />;
   const list = provinces(data.snapshot.stations);
 

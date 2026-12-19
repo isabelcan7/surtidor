@@ -97,6 +97,21 @@ describe("price history", () => {
     expect(readdirSync(c.dir!)).toEqual([]);
   });
 
+  it("does not store a day with far fewer stations than the latest stored day", async () => {
+    const fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("17-12-2026")) return json(day("17/12/2026 0:00:00", "1,449"));
+      const partial = day("16/12/2026 0:00:00", "1,459");
+      return json({ ...partial, ListaEESSPrecio: partial.ListaEESSPrecio.slice(0, 8) });
+    });
+    const history = createPriceHistory(config(), { fetch, now: () => NOW, sleep });
+
+    history.ensure();
+    await history.waitForSync();
+
+    expect((await history.summary()).days).toBe(1);
+  });
+
   it("does nothing when disabled", async () => {
     const fetch = vi.fn();
     const history = createPriceHistory(config({ days: 0 }), { fetch, now: () => NOW, sleep });

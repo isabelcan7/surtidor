@@ -13,7 +13,8 @@ Ministerio para la Transición Ecológica y el Reto Demográfico (MITECO). Sin A
 - Comparador de hasta 4 gasolineras y calculadora de ahorro.
 - Favoritas guardadas en el navegador.
 - Móvil: mapa a pantalla completa con panel inferior deslizable.
-- Páginas SEO por provincia y municipio, sitemap y robots.
+- Páginas SEO por provincia y municipio, regeneradas cada 30 minutos, con datos estructurados schema.org
+  (`GasStation`) e imagen para compartir; sitemap y robots.
 - Fecha oficial de los precios siempre visible y aviso si los datos están desactualizados.
 - Evolución del precio de cada gasolinera en los últimos 30 días (histórico diario oficial) y comparación con su
   media de la semana.

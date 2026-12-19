@@ -25,6 +25,7 @@ type Props = {
   ref?: Ref<MapHandle>;
 };
 
+const MAP_HINT_ID = "map-keyboard-hint";
 const STYLE_URL = process.env.NEXT_PUBLIC_MAP_STYLE_URL || "https://tiles.openfreemap.org/styles/positron";
 const WORKER_URL = "/maplibre/maplibre-gl-worker.mjs";
 const SPAIN: [[number, number], [number, number]] = [
@@ -141,7 +142,15 @@ export function MapView({ rows, tiers, selectedId, hoveredId, place, onSelect, o
         attributionControl: { compact: true },
         dragRotate: false,
         pitchWithRotate: false,
+        locale: {
+          "Map.Title": "Mapa de gasolineras",
+          "NavigationControl.ZoomIn": "Acercar",
+          "NavigationControl.ZoomOut": "Alejar",
+          "AttributionControl.ToggleAttribution": "Mostrar u ocultar créditos del mapa",
+          "Popup.Close": "Cerrar",
+        },
       });
+      map.getCanvas().setAttribute("aria-describedby", MAP_HINT_ID);
       mapRef.current = map;
       map.touchZoomRotate.disableRotation();
       map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
@@ -388,8 +397,8 @@ export function MapView({ rows, tiers, selectedId, hoveredId, place, onSelect, o
   }, [place]);
 
   return (
-    <div className="absolute inset-0" role="region" aria-label="Mapa de gasolineras" aria-describedby="map-keyboard-hint">
-      <p id="map-keyboard-hint" className="sr-only">
+    <div className="absolute inset-0">
+      <p id={MAP_HINT_ID} className="sr-only">
         Con el teclado, recorre las gasolineras desde la lista: cada una se resalta en el mapa. En el mapa, las flechas
         lo desplazan y las teclas más y menos cambian el zoom.
       </p>

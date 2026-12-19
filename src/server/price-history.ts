@@ -1,7 +1,7 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import type { HistoryPoint } from "@/lib/history";
-import { configFromEnv, fetchSnapshot, recentDays } from "./station-store";
+import { configFromEnv, fetchSnapshot, minimumStations, recentDays } from "./station-store";
 
 export type HistoryConfig = {
   historyUrl: string | null;
@@ -91,7 +91,11 @@ export function createPriceHistory(
           fetch: deps.fetch,
           timeoutMs: config.timeoutMs,
         });
-        if (snapshot.stations.length < config.minStations) throw new Error(`incompleto: ${snapshot.stations.length} estaciones`);
+        const latest = [...days.keys()].sort().at(-1);
+        const minimum = minimumStations(config.minStations, latest ? Object.keys(days.get(latest)!).length : undefined);
+        if (snapshot.stations.length < minimum) {
+          throw new Error(`incompleto: ${snapshot.stations.length} estaciones (mínimo ${minimum})`);
+        }
         const data: DayPrices = {};
         for (const s of snapshot.stations) if (Object.keys(s.prices).length > 0) data[s.id] = s.prices;
         days.set(day.iso, data);

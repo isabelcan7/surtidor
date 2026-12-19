@@ -3,12 +3,17 @@ import { notFound } from "next/navigation";
 import { SeoShell, StationTable, Unavailable } from "@/components/seo/seo-shell";
 import { formatPrice } from "@/lib/format";
 import { average, findArea, municipalities, provinces, SEO_FUELS } from "@/server/places";
-import { stationStore } from "@/server/station-store";
+import { loadStations, openGraph } from "@/server/seo";
+import { gasStationList, jsonLdScript } from "@/lib/structured-data";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 1800;
+
+export async function generateStaticParams() {
+  return [];
+}
 
 async function load(provinceSlug: string, townSlug: string) {
-  const data = await stationStore.get().catch(() => null);
+  const data = await loadStations();
   if (!data) return null;
   const province = findArea(provinces(data.snapshot.stations), provinceSlug);
   const town = province && findArea(municipalities(province), townSlug);
@@ -22,11 +27,10 @@ export async function generateMetadata({ params }: PageProps<"/gasolineras/[prov
   if (!loaded) return { title: "Gasolineras" };
   const { province, town } = loaded;
   const goa = average(town.stations, "goa");
-  return {
-    title: `Gasolineras en ${town.name} (${province.name}): precios hoy`,
-    description: `Precios oficiales de las ${town.stations.length} gasolineras de ${town.name}.${goa ? ` Gasóleo A a ${formatPrice(goa)} €/l de media.` : ""}`,
-    alternates: { canonical: `/gasolineras/${province.slug}/${town.slug}` },
-  };
+  const title = `Gasolineras en ${town.name} (${province.name}): precios hoy`;
+  const description = `Precios oficiales de las ${town.stations.length} gasolineras de ${town.name}.${goa ? ` Gasóleo A a ${formatPrice(goa)} €/l de media.` : ""}`;
+  const url = `/gasolineras/${province.slug}/${town.slug}`;
+  return { title, description, alternates: { canonical: url }, openGraph: openGraph(title, description, url) };
 }
 
 export default async function TownPage({ params }: PageProps<"/gasolineras/[provincia]/[municipio]">) {
@@ -51,6 +55,12 @@ export default async function TownPage({ params }: PageProps<"/gasolineras/[prov
       ]}
       status={data.status}
     >
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: jsonLdScript(gasStationList(sorted, data.snapshot.fuels, `Gasolineras en ${town.name}`)),
+        }}
+      />
       <h1 className="text-3xl font-semibold tracking-tight">Gasolineras en {town.name}</h1>
       <p className="mt-2 text-muted-foreground">
         {town.stations.length} {town.stations.length === 1 ? "gasolinera" : "gasolineras"} en {town.name}, {province.name}.

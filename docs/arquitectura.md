@@ -23,7 +23,7 @@ API MITECO ──(cada 30 min)──► station-store (servidor Next.js)
 | **Snapshot en disco** (`.data/snapshot.json`) | Tras reiniciar el servidor con la API caída, se sigue sirviendo la última información válida. Escritura atómica (tmp + rename). |
 | **Stale-while-revalidate en el servidor** | Si hay datos, se responden al momento y la actualización ocurre en segundo plano. Solo la primera petición sin datos espera. |
 | **Nunca se reemplazan datos por otros más antiguos** | Protege ante respuestas antiguas o cacheadas en origen. |
-| **Respuesta mínima esperada** (`MIN_EXPECTED_STATIONS`, 10.000) | Una respuesta con menos estaciones se trata como incompleta y se descarta, también si es la copia guardada en disco. Un día completo tiene unas 11.570; el 18/12/2026 la API en tiempo real llegó a devolver solo 5.609. |
+| **Respuesta mínima esperada** | Una respuesta se descarta si tiene menos del 90 % de las estaciones de los datos que ya se están mostrando, o menos de `MIN_EXPECTED_STATIONS` (5.000) si aún no hay datos. Así un cambio real y gradual del número de gasolineras se acepta, pero una respuesta a medias no sustituye a una completa. Un día completo tiene unas 11.570; el 18/12/2026 la API en tiempo real llegó a devolver solo 5.609. El historial aplica la misma regla frente al último día guardado. |
 | **Fichero de respaldo opcional** (`FALLBACK_RAW_FILE`) | Si no hay ningún dato (primer arranque con la API caída) se puede cargar una respuesta oficial descargada a mano. Siempre se marca como desactualizada. |
 | **MapLibre GL + OpenFreeMap** | Mapas vectoriales en WebGL, sin clave ni coste. Ninguna estación es un nodo DOM: clustering y pastillas de precio se dibujan en el canvas. |
 | **CartoCiudad** para buscar | Geocodificador oficial del IGN, gratuito y con CORS: el navegador lo llama directamente. |
@@ -42,13 +42,15 @@ src/
     query.ts        filtros, orden, tramos de precio, ahorro
     geo.ts          distancias y límites
     format.ts       formatos es-ES
+    structured-data.ts  datos estructurados schema.org (GasStation)
   server/
     station-store.ts  descarga, caché, disco, reintentos
     places.ts         agrupación por provincia/municipio (SEO)
+    seo.ts            carga con tiempo límite y Open Graph de las páginas SEO
   app/
     page.tsx                         aplicación (mapa + listado)
     api/stations/route.ts            datos al cliente
-    gasolineras/[provincia]/[municipio]  páginas SEO renderizadas en servidor
+    gasolineras/[provincia]/[municipio]  páginas SEO e imágenes para compartir, regeneradas cada 30 min
     sitemap.ts, robots.ts
   components/explorer/  interfaz (mapa, listado, ficha, filtros, comparador, bottom sheet)
   components/ui/        componentes shadcn/ui (Base UI)
@@ -69,6 +71,17 @@ src/
 
 La frecuencia de la aplicación (30 min) es la de publicación del Ministerio. La fecha que se muestra es siempre
 la de la publicación oficial, no la de nuestra descarga.
+
+## Páginas SEO
+
+- `/gasolineras`, cada provincia y cada municipio se generan una vez y se guardan 30 minutos (`revalidate = 1800`).
+  Pasado ese tiempo, la siguiente visita recibe la copia guardada y la página se regenera por detrás.
+- `/gasolineras` se genera ya en `next build`, así que el build descarga los datos oficiales (unos 15 s). Si en
+  20 s no hay datos, la página se genera con el aviso de "no disponible" y se rehace en la siguiente regeneración.
+  Las provincias y municipios se generan en la primera visita.
+- Cada provincia y municipio lleva una lista `ItemList` de `GasStation` (schema.org) con dirección, coordenadas,
+  horario y precios, y una imagen para compartir (`opengraph-image`) con la media y el precio más bajo de la
+  gasolina 95 y el gasóleo A.
 
 ## Historial de precios
 

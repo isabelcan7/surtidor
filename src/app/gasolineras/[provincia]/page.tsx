@@ -4,12 +4,17 @@ import { notFound } from "next/navigation";
 import { SeoShell, StationTable, Unavailable } from "@/components/seo/seo-shell";
 import { formatPrice } from "@/lib/format";
 import { average, cheapest, findArea, municipalities, provinces, SEO_FUELS } from "@/server/places";
-import { stationStore } from "@/server/station-store";
+import { loadStations, openGraph } from "@/server/seo";
+import { gasStationList, jsonLdScript } from "@/lib/structured-data";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 1800;
+
+export async function generateStaticParams() {
+  return [];
+}
 
 async function load(slug: string) {
-  const data = await stationStore.get().catch(() => null);
+  const data = await loadStations();
   if (!data) return null;
   const province = findArea(provinces(data.snapshot.stations), slug);
   if (!province) notFound();
@@ -22,11 +27,10 @@ export async function generateMetadata({ params }: PageProps<"/gasolineras/[prov
   if (!loaded) return { title: "Gasolineras" };
   const { province } = loaded;
   const g95 = average(province.stations, "g95e5");
-  return {
-    title: `Gasolineras más baratas en ${province.name}`,
-    description: `Precios oficiales de ${province.stations.length} gasolineras en ${province.name}.${g95 ? ` Gasolina 95 a ${formatPrice(g95)} €/l de media.` : ""}`,
-    alternates: { canonical: `/gasolineras/${province.slug}` },
-  };
+  const title = `Gasolineras más baratas en ${province.name}`;
+  const description = `Precios oficiales de ${province.stations.length} gasolineras en ${province.name}.${g95 ? ` Gasolina 95 a ${formatPrice(g95)} €/l de media.` : ""}`;
+  const url = `/gasolineras/${province.slug}`;
+  return { title, description, alternates: { canonical: url }, openGraph: openGraph(title, description, url) };
 }
 
 export default async function ProvincePage({ params }: PageProps<"/gasolineras/[provincia]">) {
@@ -36,12 +40,19 @@ export default async function ProvincePage({ params }: PageProps<"/gasolineras/[
   const { data, province } = loaded;
   const fuels = data.snapshot.fuels.filter((f) => (SEO_FUELS as readonly string[]).includes(f.id));
   const towns = municipalities(province);
+  const listed = [...new Map(fuels.flatMap((f) => cheapest(province.stations, f.id, 10)).map((s) => [s.id, s])).values()];
 
   return (
     <SeoShell
       crumbs={[{ href: "/", label: "Inicio" }, { href: "/gasolineras", label: "Provincias" }, { label: province.name }]}
       status={data.status}
     >
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: jsonLdScript(gasStationList(listed, data.snapshot.fuels, `Gasolineras más baratas en ${province.name}`)),
+        }}
+      />
       <h1 className="text-3xl font-semibold tracking-tight">Gasolineras en {province.name}</h1>
       <p className="mt-2 text-muted-foreground">
         {province.stations.length.toLocaleString("es-ES")} gasolineras en {towns.length} municipios.

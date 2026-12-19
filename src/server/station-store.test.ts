@@ -282,4 +282,21 @@ describe("station store", () => {
     });
     await expect(strict.get()).rejects.toThrow(DataUnavailableError);
   });
+
+  it("rejects a response with far fewer stations than the data it already has and keeps that data", async () => {
+    const fetch = vi.fn(async () => json(sample));
+    const c = clock();
+    const store = createStationStore(config(), { fetch, now: c.now });
+    await store.get();
+
+    const half = { ...withDate("25/11/2026 22:00:00"), ListaEESSPrecio: sample.ListaEESSPrecio.slice(0, 8) };
+    fetch.mockImplementation(async () => json(half));
+    c.advance(31 * 60_000);
+    await store.get();
+    await store.waitForRefresh();
+
+    const { snapshot, status } = await store.get();
+    expect(snapshot.stations).toHaveLength(sample.ListaEESSPrecio.length);
+    expect(status.upstreamError).toMatch(/incompleta: 8 estaciones \(mínimo esperado 15\)/);
+  });
 });
