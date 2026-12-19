@@ -2,7 +2,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { normalize, InvalidSourceError, type RawResponse, type Snapshot } from "@/lib/normalize";
 
-export type DataSource = "official" | "file";
+export type DataSource = "official" | "daily" | "file";
 
 export type DataStatus = {
   source: DataSource;
@@ -14,6 +14,7 @@ export type DataStatus = {
 
 export type StoreConfig = {
   officialUrl: string;
+  historyUrl: string | null;
   fallbackFile: string | null;
   snapshotPath: string | null;
   refreshMs: number;
@@ -29,13 +30,24 @@ export class DataUnavailableError extends Error {}
 
 const minutes = (n: number) => n * 60_000;
 
+const MITECO_BASE = "https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes";
+
+const madridDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid" });
+
+export function recentDays(nowMs: number, count = 3): { iso: string; path: string }[] {
+  return Array.from({ length: count }, (_, i) => {
+    const iso = madridDay.format(new Date(nowMs - i * 86_400_000));
+    const [y, m, d] = iso.split("-");
+    return { iso, path: `${d}-${m}-${y}` };
+  });
+}
+
 export function configFromEnv(env: NodeJS.ProcessEnv = process.env): StoreConfig {
-  const officialUrl =
-    env.MITECO_API_URL ??
-    "https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/";
+  const officialUrl = env.MITECO_API_URL || `${MITECO_BASE}/EstacionesTerrestres/`;
   const num = (v: string | undefined, d: number) => (v && Number.isFinite(Number(v)) ? Number(v) : d);
   return {
     officialUrl,
+    historyUrl: env.MITECO_HISTORY_URL === "" ? null : (env.MITECO_HISTORY_URL ?? `${MITECO_BASE}/EstacionesTerrestresHist/`),
     fallbackFile: env.FALLBACK_RAW_FILE || null,
     snapshotPath: env.SNAPSHOT_PATH === "" ? null : (env.SNAPSHOT_PATH ?? ".data/snapshot.json"),
     refreshMs: minutes(num(env.REFRESH_INTERVAL_MINUTES, 30)),
@@ -116,6 +128,24 @@ export function createStationStore(
     return true;
   }
 
+  async function refreshFromHistory(baseUrl: string): Promise<void> {
+    const currentDay = current && current.source !== "file" ? madridDay.format(new Date(current.snapshot.sourceDate)) : "";
+    let historyError: string | null = null;
+    for (const day of recentDays(now())) {
+      if (day.iso <= currentDay) return;
+      try {
+        accept(await download(`${baseUrl}${day.path}`), "daily");
+        return;
+      } catch (e) {
+        historyError = `${day.path}: ${(e as Error).message}`;
+      }
+    }
+    if (historyError) {
+      lastError += ` · Histórico diario: ${historyError}`;
+      console.error("[station-store] Histórico diario no disponible:", historyError);
+    }
+  }
+
   async function refresh(): Promise<void> {
     lastAttempt = now();
     try {
@@ -126,6 +156,7 @@ export function createStationStore(
       lastError = `API oficial: ${(e as Error).message}`;
       console.error("[station-store]", lastError);
     }
+    if (config.historyUrl) await refreshFromHistory(config.historyUrl);
     if (config.fallbackFile && !current) {
       try {
         accept(await readFallbackFile(config.fallbackFile), "file");

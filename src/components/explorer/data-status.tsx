@@ -2,7 +2,7 @@
 
 import { AlertTriangle } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { formatAge, formatDate } from "@/lib/format";
+import { formatAge, formatSourceDate } from "@/lib/format";
 import type { DataStatus } from "@/server/station-store";
 
 export function DataStatusBadge({ status }: { status: DataStatus }) {
@@ -13,13 +13,15 @@ export function DataStatusBadge({ status }: { status: DataStatus }) {
         className="flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs whitespace-nowrap hover:bg-muted"
       >
         <span className={`size-2 rounded-full ${status.stale ? "bg-amber-500" : "bg-emerald-500"}`} aria-hidden />
-        <span className="font-medium">Precios {formatDate(status.sourceDate)}</span>
+        <span className="font-medium">Precios {formatSourceDate(status.sourceDate, status.source)}</span>
         <span className="hidden text-muted-foreground 2xl:inline">· {formatAge(status.sourceDate)}</span>
       </TooltipTrigger>
       <TooltipContent className="max-w-xs text-left leading-relaxed">
         Fecha de publicación del Ministerio para la Transición Ecológica (hora peninsular). El Ministerio actualiza cada
         30 minutos; consultamos la fuente con esa misma frecuencia.
         {status.source === "file" && " Ahora se muestra una copia guardada de la API oficial porque la API no responde."}
+        {status.source === "daily" &&
+          " Ahora la API oficial no publica los precios en tiempo real, así que mostramos su histórico diario del último día publicado."}
       </TooltipContent>
     </Tooltip>
   );
@@ -32,8 +34,9 @@ export function StaleBanner({ status, compact = false }: { status: DataStatus; c
       <p role="status" className="mx-5 mb-2 flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
         <AlertTriangle className="size-3.5 shrink-0" />
         <span>
-          <strong className="font-semibold">Desactualizado:</strong> precios del {formatDate(status.sourceDate)} (
-          {formatAge(status.sourceDate)}). La API oficial no responde.
+          <strong className="font-semibold">Desactualizado:</strong> precios del{" "}
+          {formatSourceDate(status.sourceDate, status.source)} ({formatAge(status.sourceDate)}).{" "}
+          {status.source === "daily" ? "Histórico diario oficial." : "La API oficial no responde."}
         </span>
       </p>
     );
@@ -45,8 +48,10 @@ export function StaleBanner({ status, compact = false }: { status: DataStatus; c
         <strong className="font-semibold">Datos desactualizados.</strong>{" "}
         {status.source === "file"
           ? "La API oficial del Ministerio no responde. Mostramos una copia guardada de una respuesta de esa API, "
-          : "No hemos podido actualizar desde la API oficial. Mostramos la última información válida, "}
-        con precios del <strong>{formatDate(status.sourceDate)}</strong> ({formatAge(status.sourceDate)}). Los precios
+          : status.source === "daily"
+            ? "La API oficial del Ministerio no está publicando los precios en tiempo real. Mostramos su histórico diario oficial, "
+            : "No hemos podido actualizar desde la API oficial. Mostramos la última información válida, "}
+        con precios del <strong>{formatSourceDate(status.sourceDate, status.source)}</strong> ({formatAge(status.sourceDate)}). Los precios
         actuales pueden ser distintos.
       </p>
     </div>

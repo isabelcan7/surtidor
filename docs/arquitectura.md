@@ -60,16 +60,20 @@ src/
 2. Si no hay datos en memoria, se lee `.data/snapshot.json`.
 3. Si han pasado ≥ `REFRESH_INTERVAL_MINUTES` desde la última descarga oficial (o ≥ `RETRY_AFTER_MINUTES` tras un
    error), se lanza una actualización (una sola a la vez).
-4. Éxito → memoria + disco. Error → se conservan los datos, se guarda el error y `status.stale` pasa a `true`
+4. Si el endpoint en tiempo real falla o llega incompleto, se prueba el histórico diario oficial de hoy, ayer y
+   anteayer (hora peninsular), saltando los días que ya se tienen. Se marca como `source: "daily"`, siempre
+   desactualizado, y la interfaz muestra solo el día.
+5. Éxito → memoria + disco. Error → se conservan los datos, se guarda el error y `status.stale` pasa a `true`
    cuando la fecha oficial tiene más de `STALE_AFTER_MINUTES`.
-5. Sin ningún dato → 503 con el motivo. La interfaz muestra un estado de error, nunca datos inventados.
+6. Sin ningún dato → 503 con el motivo. La interfaz muestra un estado de error, nunca datos inventados.
 
 La frecuencia de la aplicación (30 min) es la de publicación del Ministerio. La fecha que se muestra es siempre
 la de la publicación oficial, no la de nuestra descarga.
 
 ## Plan ante caídas de la API (como la del 16/12/2026)
 
-1. Se sirve la última información válida con aviso visible y su fecha.
+1. Se sirve la última información válida con aviso visible y su fecha; si hay histórico diario oficial más
+   reciente, se usa ese.
 2. Si es el primer arranque y no hay snapshot: descargar a mano una respuesta oficial (por ejemplo, la última
    copia de `EstacionesTerrestres/` en Internet Archive con curl) y apuntar `FALLBACK_RAW_FILE` a ella.
 3. Cuando la API vuelve, la siguiente actualización la sustituye automáticamente.

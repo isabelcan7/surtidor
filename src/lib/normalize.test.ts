@@ -27,6 +27,10 @@ describe("parseSourceDate", () => {
     expect(parseSourceDate("15/07/2026 10:00:00")).toBe("2026-07-15T08:00:00.000Z");
   });
 
+  it("accepts the single-digit hour used by the daily history", () => {
+    expect(parseSourceDate("17/12/2026 0:00:00")).toBe("2026-12-16T23:00:00.000Z");
+  });
+
   it("rejects unparseable dates", () => {
     expect(() => parseSourceDate("ayer")).toThrow(InvalidSourceError);
   });

@@ -3,7 +3,19 @@
 Investigado el 16/12/2026 con peticiones reales. Todo lo que aparece aquí está comprobado contra respuestas
 reales de la API; nada está inventado.
 
-## Disponibilidad durante la investigación
+## Cambio de dominio (comprobado el 18/12/2026)
+
+- La API está ahora en `https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes/`
+  (ojo: `Rest`, no `REST`). Mismos endpoints y mismo formato de respuesta. Sin la barra final, `EstacionesTerrestres`
+  redirige (307) a `EstacionesTerrestres/`.
+- `Listados/*` y `EstacionesTerrestresHist/{dd-mm-aaaa}` funcionan: el histórico del 17/12/2026 trajo 11.575
+  estaciones con exactamente los mismos campos que la respuesta en tiempo real y `Fecha: "17/12/2026 0:00:00"`
+  (hora de un dígito y sin hora real: es un dato por día). El del día en curso devuelve 400 hasta que se publica.
+- `EstacionesTerrestres/` y sus filtros respondían `ResultadoConsulta: "OK"` con la fecha actual pero
+  `ListaEESSPrecio: []`. La aplicación lo trata como respuesta incompleta y pasa al histórico diario.
+- El dominio antiguo sigue en 503.
+
+## Disponibilidad durante la investigación inicial
 
 - `https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/...` respondía **HTTP 503**
   (`Server: Microsoft-HTTPAPI/2.0`, servicio IIS parado) en todos los endpoints, durante toda la sesión.
@@ -18,7 +30,8 @@ reales de la API; nada está inventado.
 
 ## Endpoints (página `help` oficial)
 
-Base: `https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/`
+Base actual: `https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes/` (antes
+`https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/`)
 
 | Endpoint | Uso |
 |---|---|

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DEFAULT_FUEL_ID, type FuelStats } from "@/lib/fuels";
-import { formatPrice } from "@/lib/format";
+import { formatPrice, formatSourceDate } from "@/lib/format";
 import { boundsOf, type Bounds } from "@/lib/geo";
 import {
   EMPTY_FILTERS,
@@ -26,6 +26,7 @@ import { SearchBox } from "./search-box";
 import { StationDetail } from "./station-detail";
 import { StationList } from "./station-list";
 import { TIER_STYLE } from "./tier";
+import type { DataStatus } from "@/server/station-store";
 import type { Place } from "./types";
 import { useStations } from "./use-stations";
 import { useStoredIds } from "./use-stored-ids";
@@ -239,7 +240,7 @@ export function Explorer() {
           station={selected}
           fuels={data.fuels}
           selectedFuelId={fuel.id}
-          sourceDate={data.status.sourceDate}
+          sourceLabel={formatSourceDate(data.status.sourceDate, data.status.source)}
           favorite={favoriteSet.has(selected.id)}
           compared={compare.ids.includes(selected.id)}
           now={now}
@@ -430,7 +431,7 @@ export function Explorer() {
           )}
           {data && (
             <p className="px-5 pb-1 text-[11px] text-muted-foreground">
-              <DataStatusInline sourceDate={data.status.sourceDate} stale={data.status.stale} />
+              <DataStatusInline status={data.status} />
             </p>
           )}
           {panelBody}
@@ -540,18 +541,12 @@ function Legend() {
   );
 }
 
-function DataStatusInline({ sourceDate, stale }: { sourceDate: string; stale: boolean }) {
-  const date = new Intl.DateTimeFormat("es-ES", {
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: "Europe/Madrid",
-  }).format(new Date(sourceDate));
+function DataStatusInline({ status }: { status: DataStatus }) {
   return (
     <span className="inline-flex items-center gap-1.5">
-      <span className={`size-1.5 rounded-full ${stale ? "bg-amber-500" : "bg-emerald-500"}`} />
-      Precios oficiales del {date} (hora peninsular)
+      <span className={`size-1.5 rounded-full ${status.stale ? "bg-amber-500" : "bg-emerald-500"}`} />
+      Precios oficiales del {formatSourceDate(status.sourceDate, status.source)}{" "}
+      {status.source === "daily" ? "(histórico diario)" : "(hora peninsular)"}
     </span>
   );
 }

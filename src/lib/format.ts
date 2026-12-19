@@ -12,6 +12,11 @@ export const formatPrice = (p: number) => priceFormat.format(p);
 export const formatEuros = (n: number) => euroFormat.format(n);
 export const formatDate = (iso: string) => dateFormat.format(new Date(iso));
 
+const dayFormat = new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "short", timeZone: "Europe/Madrid" });
+
+export const formatSourceDate = (iso: string, source: string) =>
+  source === "daily" ? dayFormat.format(new Date(iso)) : formatDate(iso);
+
 export function formatDistance(km: number | null): string | null {
   if (km === null) return null;
   return km < 1 ? `${Math.round(km * 1000)} m` : `${km.toLocaleString("es-ES", { maximumFractionDigits: 1 })} km`;

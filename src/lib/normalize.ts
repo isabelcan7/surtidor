@@ -71,7 +71,7 @@ function offsetMs(utcMs: number, timeZone: string): number {
 }
 
 export function parseSourceDate(text: string): string {
-  const m = /^(\d{2})\/(\d{2})\/(\d{4}) (\d{2}):(\d{2}):(\d{2})$/.exec(text?.trim() ?? "");
+  const m = /^(\d{2})\/(\d{2})\/(\d{4}) (\d{1,2}):(\d{2}):(\d{2})$/.exec(text?.trim() ?? "");
   if (!m) throw new InvalidSourceError(`Fecha de origen no válida: "${text}"`);
   const [, d, mo, y, h, mi, s] = m.map(Number);
   const local = Date.UTC(y, mo - 1, d, h, mi, s);

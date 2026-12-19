@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { StaleBanner } from "@/components/explorer/data-status";
-import { formatDate, formatPrice, titleCase } from "@/lib/format";
+import { formatPrice, formatSourceDate, titleCase } from "@/lib/format";
 import type { FuelStats } from "@/lib/fuels";
 import type { Station } from "@/lib/normalize";
 import type { DataStatus } from "@/server/station-store";
@@ -51,7 +51,8 @@ export function SeoShell({
         {children}
         <p className="mt-12 border-t pt-6 text-xs leading-relaxed text-muted-foreground">
           Precios oficiales publicados por el Ministerio para la Transición Ecológica y el Reto Demográfico, vigentes a{" "}
-          {formatDate(status.sourceDate)} (hora peninsular). Precios de venta al público en €/litro (gases en €/kg).
+          {formatSourceDate(status.sourceDate, status.source)}
+          {status.source === "daily" ? " (histórico diario)" : " (hora peninsular)"}. Precios de venta al público en €/litro (gases en €/kg).
         </p>
       </main>
     </div>

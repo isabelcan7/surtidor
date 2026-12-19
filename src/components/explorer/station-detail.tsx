@@ -4,7 +4,7 @@ import { ArrowLeft, Check, Copy, GitCompareArrows, Heart, Navigation, Share2 } f
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { FuelStats } from "@/lib/fuels";
-import { formatDate, formatPrice, titleCase } from "@/lib/format";
+import { formatPrice, titleCase } from "@/lib/format";
 import type { Station } from "@/lib/normalize";
 import { openStatus } from "@/lib/schedule";
 
@@ -12,7 +12,7 @@ type Props = {
   station: Station;
   fuels: FuelStats[];
   selectedFuelId: string;
-  sourceDate: string;
+  sourceLabel: string;
   favorite: boolean;
   compared: boolean;
   now: Date;
@@ -41,7 +41,7 @@ export function StationDetail({
   station: s,
   fuels,
   selectedFuelId,
-  sourceDate,
+  sourceLabel,
   favorite,
   compared,
   now,
@@ -148,7 +148,7 @@ export function StationDetail({
           <h3 id="prices-title" className="text-sm font-semibold">
             Precios
           </h3>
-          <span className="text-xs text-muted-foreground">vigentes a {formatDate(sourceDate)}</span>
+          <span className="text-xs text-muted-foreground">vigentes a {sourceLabel}</span>
         </div>
         <ul className="mt-2 divide-y rounded-xl border">
           {offered.map((f) => {

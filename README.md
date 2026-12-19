@@ -36,8 +36,14 @@ Abre http://localhost:3000. La primera carga descarga la API oficial (~12 MB, un
 
 ### Si la API oficial no responde
 
-El 16/12/2026 la API devolvía 503. Sin ningún dato guardado, la aplicación muestra un error (no inventa datos).
-Para arrancar igualmente con una respuesta oficial real:
+En diciembre de 2026 el Ministerio movió la API a `energia.serviciosmin.gob.es`; el dominio antiguo
+(`sedeaplicaciones.minetur.gob.es`) devuelve 503. El 18/12/2026 el endpoint en tiempo real del dominio nuevo
+respondía `OK` pero con la lista vacía. En ese caso la aplicación usa sola el **histórico diario oficial**
+(`EstacionesTerrestresHist/{dd-mm-aaaa}`) del último día publicado y lo muestra con su fecha (sin hora) y marcado
+como desactualizado. En cuanto el endpoint en tiempo real vuelva a traer estaciones, se usa ese.
+
+Si no hay ningún dato guardado y ninguna de las dos fuentes responde, la aplicación muestra un error (no inventa
+datos). Para arrancar igualmente con una respuesta oficial real:
 
 ```bash
 mkdir -p .data

@@ -3,14 +3,16 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import sample from "@/lib/__fixtures__/estaciones-terrestres.real-sample.json";
-import { createStationStore, DataUnavailableError, type StoreConfig } from "./station-store";
+import { createStationStore, DataUnavailableError, recentDays, type StoreConfig } from "./station-store";
 
 const OFFICIAL = "https://official.test/EstacionesTerrestres/";
+const HISTORY = "https://official.test/EstacionesTerrestresHist/";
 const SOURCE_TIME = Date.parse("2026-11-25T20:19:49Z");
 
 function config(overrides: Partial<StoreConfig> = {}): StoreConfig {
   return {
     officialUrl: OFFICIAL,
+    historyUrl: null,
     fallbackFile: null,
     snapshotPath: null,
     refreshMs: 30 * 60_000,
@@ -172,5 +174,66 @@ describe("station store", () => {
 
     expect(snapshot.stations).toHaveLength(sample.ListaEESSPrecio.length);
     expect(status.source).toBe("official");
+  });
+
+  it("falls back to the newest published daily history when the live endpoint is empty", async () => {
+    const c = clock(Date.parse("2026-12-18T14:00:00Z"));
+    const fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === OFFICIAL) return json({ ...sample, Fecha: "18/12/2026 14:59:20", ListaEESSPrecio: [] });
+      if (url === `${HISTORY}18-12-2026`) return new Response("Bad Request", { status: 400 });
+      if (url === `${HISTORY}17-12-2026`) return json(withDate("17/12/2026 0:00:00"));
+      throw new Error(`unexpected ${url}`);
+    });
+    const store = createStationStore(config({ historyUrl: HISTORY, minStations: 5 }), { fetch, now: c.now });
+
+    const { snapshot, status } = await store.get();
+
+    expect(snapshot.stations).toHaveLength(sample.ListaEESSPrecio.length);
+    expect(status).toMatchObject({ source: "daily", stale: true, sourceDate: "2026-12-16T23:00:00.000Z" });
+    expect(status.upstreamError).toMatch(/incompleta: 0 estaciones/);
+  });
+
+  it("does not download a daily history it already has", async () => {
+    const c = clock(Date.parse("2026-12-18T14:00:00Z"));
+    const fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === `${HISTORY}17-12-2026`) return json(withDate("17/12/2026 0:00:00"));
+      return new Response("", { status: url === OFFICIAL ? 503 : 400 });
+    });
+    const store = createStationStore(config({ historyUrl: HISTORY }), { fetch, now: c.now });
+    await store.get();
+    fetch.mockClear();
+
+    c.advance(6 * 60_000);
+    await store.get();
+    await store.waitForRefresh();
+
+    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([OFFICIAL, `${HISTORY}18-12-2026`]);
+  });
+
+  it("goes back to live data as soon as the live endpoint works again", async () => {
+    const c = clock(Date.parse("2026-12-18T14:00:00Z"));
+    const fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === `${HISTORY}17-12-2026`) return json(withDate("17/12/2026 0:00:00"));
+      return new Response("", { status: url === OFFICIAL ? 503 : 400 });
+    });
+    const store = createStationStore(config({ historyUrl: HISTORY }), { fetch, now: c.now });
+    await store.get();
+
+    fetch.mockImplementation(async () => json(withDate("18/12/2026 15:30:00")));
+    c.advance(6 * 60_000);
+    await store.get();
+    await store.waitForRefresh();
+
+    expect((await store.get()).status).toMatchObject({ source: "official", upstreamError: null });
+  });
+
+  it("builds daily history paths in Madrid time", () => {
+    expect(recentDays(Date.parse("2026-12-17T23:30:00Z"), 2)).toEqual([
+      { iso: "2026-12-18", path: "18-12-2026" },
+      { iso: "2026-12-17", path: "17-12-2026" },
+    ]);
   });
 });
