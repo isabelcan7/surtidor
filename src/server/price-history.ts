@@ -1,0 +1,133 @@
+import { promises as fs } from "node:fs";
+import path from "node:path";
+import type { HistoryPoint } from "@/lib/history";
+import { configFromEnv, fetchSnapshot, recentDays } from "./station-store";
+
+export type HistoryConfig = {
+  historyUrl: string | null;
+  dir: string | null;
+  days: number;
+  timeoutMs: number;
+  delayMs: number;
+  checkEveryMs: number;
+};
+
+type DayPrices = Record<string, Record<string, number>>;
+
+const DAY_FILE = /^(\d{4}-\d{2}-\d{2})\.json$/;
+
+export function historyConfigFromEnv(env: NodeJS.ProcessEnv = process.env): HistoryConfig {
+  const store = configFromEnv(env);
+  const days = Number(env.PRICE_HISTORY_DAYS ?? 30);
+  return {
+    historyUrl: store.historyUrl,
+    dir: env.PRICE_HISTORY_DIR === "" ? null : (env.PRICE_HISTORY_DIR ?? ".data/history"),
+    days: Number.isFinite(days) ? Math.max(0, Math.min(days, 90)) : 30,
+    timeoutMs: store.timeoutMs,
+    delayMs: 2000,
+    checkEveryMs: 60 * 60_000,
+  };
+}
+
+export function createPriceHistory(
+  config: HistoryConfig,
+  deps: { fetch?: typeof fetch; now?: () => number; sleep?: (ms: number) => Promise<void> } = {},
+) {
+  const now = deps.now ?? Date.now;
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const days = new Map<string, DayPrices>();
+  let loading: Promise<void> | null = null;
+  let inflight: Promise<void> | null = null;
+  let lastRun = -Infinity;
+  const enabled = Boolean(config.historyUrl) && config.days > 0;
+
+  function load(): Promise<void> {
+    loading ??= (async () => {
+      if (!config.dir) return;
+      const files = await fs.readdir(config.dir).catch(() => [] as string[]);
+      for (const file of files) {
+        const iso = DAY_FILE.exec(file)?.[1];
+        if (!iso) continue;
+        try {
+          days.set(iso, JSON.parse(await fs.readFile(path.join(config.dir, file), "utf8")));
+        } catch (e) {
+          console.error("[price-history] Fichero ilegible:", file, (e as Error).message);
+        }
+      }
+    })();
+    return loading;
+  }
+
+  async function save(iso: string, data: DayPrices): Promise<void> {
+    if (!config.dir) return;
+    try {
+      await fs.mkdir(config.dir, { recursive: true });
+      const file = path.join(config.dir, `${iso}.json`);
+      await fs.writeFile(`${file}.tmp`, JSON.stringify(data));
+      await fs.rename(`${file}.tmp`, file);
+    } catch (e) {
+      console.error("[price-history] No se pudo guardar", iso, (e as Error).message);
+    }
+  }
+
+  async function prune(keep: Set<string>): Promise<void> {
+    for (const iso of [...days.keys()]) {
+      if (keep.has(iso)) continue;
+      days.delete(iso);
+      if (config.dir) await fs.rm(path.join(config.dir, `${iso}.json`), { force: true });
+    }
+  }
+
+  async function sync(): Promise<void> {
+    await load();
+    const wanted = recentDays(now() - 86_400_000, config.days);
+    await prune(new Set(wanted.map((d) => d.iso)));
+    for (const day of wanted) {
+      if (days.has(day.iso)) continue;
+      try {
+        const snapshot = await fetchSnapshot(`${config.historyUrl}${day.path}`, {
+          fetch: deps.fetch,
+          timeoutMs: config.timeoutMs,
+        });
+        if (snapshot.stations.length === 0) continue;
+        const data: DayPrices = {};
+        for (const s of snapshot.stations) if (Object.keys(s.prices).length > 0) data[s.id] = s.prices;
+        days.set(day.iso, data);
+        await save(day.iso, data);
+        await sleep(config.delayMs);
+      } catch (e) {
+        console.error(`[price-history] ${day.path}:`, (e as Error).message);
+      }
+    }
+  }
+
+  function ensure(): void {
+    if (!enabled || inflight || now() - lastRun < config.checkEveryMs) return;
+    lastRun = now();
+    inflight = sync()
+      .catch((e) => console.error("[price-history]", e))
+      .finally(() => {
+        inflight = null;
+      });
+  }
+
+  async function forStation(id: string): Promise<HistoryPoint[]> {
+    await load();
+    return [...days.entries()]
+      .filter(([, data]) => data[id])
+      .map(([date, data]) => ({ date, prices: data[id] }))
+      .sort((a, b) => a.date.localeCompare(b.date));
+  }
+
+  async function summary(): Promise<{ enabled: boolean; days: number; oldest: string | null; newest: string | null }> {
+    await load();
+    const dates = [...days.keys()].sort();
+    return { enabled, days: dates.length, oldest: dates[0] ?? null, newest: dates.at(-1) ?? null };
+  }
+
+  return { ensure, forStation, summary, waitForSync: () => inflight ?? Promise.resolve() };
+}
+
+const globalHistory = globalThis as unknown as { __priceHistory?: ReturnType<typeof createPriceHistory> };
+
+export const priceHistory = (globalHistory.__priceHistory ??= createPriceHistory(historyConfigFromEnv()));

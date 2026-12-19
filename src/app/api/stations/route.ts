@@ -1,8 +1,10 @@
+import { priceHistory } from "@/server/price-history";
 import { DataUnavailableError, stationStore } from "@/server/station-store";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
+  priceHistory.ensure();
   try {
     const { snapshot, status } = await stationStore.get();
     return Response.json(

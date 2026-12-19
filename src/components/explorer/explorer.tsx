@@ -241,6 +241,7 @@ export function Explorer() {
           fuels={data.fuels}
           selectedFuelId={fuel.id}
           sourceLabel={formatSourceDate(data.status.sourceDate, data.status.source)}
+          sourceDate={data.status.sourceDate}
           favorite={favoriteSet.has(selected.id)}
           compared={compare.ids.includes(selected.id)}
           now={now}

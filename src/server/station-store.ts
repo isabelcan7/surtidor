@@ -15,6 +15,7 @@ export type DataStatus = {
 export type StoreConfig = {
   officialUrl: string;
   historyUrl: string | null;
+  alertWebhookUrl: string | null;
   fallbackFile: string | null;
   snapshotPath: string | null;
   refreshMs: number;
@@ -48,6 +49,7 @@ export function configFromEnv(env: NodeJS.ProcessEnv = process.env): StoreConfig
   return {
     officialUrl,
     historyUrl: env.MITECO_HISTORY_URL === "" ? null : (env.MITECO_HISTORY_URL ?? `${MITECO_BASE}/EstacionesTerrestresHist/`),
+    alertWebhookUrl: env.ALERT_WEBHOOK_URL || null,
     fallbackFile: env.FALLBACK_RAW_FILE || null,
     snapshotPath: env.SNAPSHOT_PATH === "" ? null : (env.SNAPSHOT_PATH ?? ".data/snapshot.json"),
     refreshMs: minutes(num(env.REFRESH_INTERVAL_MINUTES, 30)),
@@ -57,6 +59,31 @@ export function configFromEnv(env: NodeJS.ProcessEnv = process.env): StoreConfig
     minStations: num(env.MIN_EXPECTED_STATIONS, 5000),
   };
 }
+
+export async function fetchSnapshot(
+  url: string,
+  { fetch: doFetch = fetch, timeoutMs }: { fetch?: typeof fetch; timeoutMs: number },
+): Promise<Snapshot> {
+  const res = await doFetch(url, {
+    headers: { Accept: "application/json", "User-Agent": "surtidor/1.0 (+datos abiertos MITECO)" },
+    signal: AbortSignal.timeout(timeoutMs),
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status} en ${new URL(url).host}`);
+  let raw: RawResponse;
+  try {
+    raw = await res.json();
+  } catch {
+    throw new InvalidSourceError(`La respuesta de ${new URL(url).host} no es JSON`);
+  }
+  return normalize(raw);
+}
+
+const SOURCE_LABEL: Record<DataSource, string> = {
+  official: "API oficial en tiempo real",
+  daily: "histórico diario oficial",
+  file: "copia guardada",
+};
 
 export function createStationStore(
   config: StoreConfig,
@@ -70,8 +97,11 @@ export function createStationStore(
   let lastAttempt = -Infinity;
   let lastError: string | null = null;
 
-  function validate(raw: RawResponse): Snapshot {
-    const snapshot = normalize(raw);
+  async function readFallbackFile(file: string): Promise<Snapshot> {
+    return validate(normalize(JSON.parse((await fs.readFile(file, "utf8")).replace(/^\uFEFF/, ""))));
+  }
+
+  function validate(snapshot: Snapshot): Snapshot {
     if (snapshot.stations.length < config.minStations) {
       throw new InvalidSourceError(
         `Respuesta incompleta: ${snapshot.stations.length} estaciones (mínimo esperado ${config.minStations})`,
@@ -80,24 +110,25 @@ export function createStationStore(
     return snapshot;
   }
 
-  async function readFallbackFile(file: string): Promise<Snapshot> {
-    return validate(JSON.parse((await fs.readFile(file, "utf8")).replace(/^\uFEFF/, "")));
+  async function download(url: string): Promise<Snapshot> {
+    return validate(await fetchSnapshot(url, { fetch: doFetch, timeoutMs: config.timeoutMs }));
   }
 
-  async function download(url: string): Promise<Snapshot> {
-    const res = await doFetch(url, {
-      headers: { Accept: "application/json", "User-Agent": "surtidor/1.0 (+datos abiertos MITECO)" },
-      signal: AbortSignal.timeout(config.timeoutMs),
-      cache: "no-store",
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status} en ${new URL(url).host}`);
-    let raw: RawResponse;
+  async function notifySourceChange(from: DataSource, to: DataSource): Promise<void> {
+    const text = `Surtidor: los precios pasan de ${SOURCE_LABEL[from]} a ${SOURCE_LABEL[to]}.`;
+    console.info("[station-store]", text);
+    if (!config.alertWebhookUrl) return;
     try {
-      raw = await res.json();
-    } catch {
-      throw new InvalidSourceError(`La respuesta de ${new URL(url).host} no es JSON`);
+      const res = await doFetch(config.alertWebhookUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text }),
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    } catch (e) {
+      console.error("[station-store] No se pudo enviar el aviso:", (e as Error).message);
     }
-    return validate(raw);
   }
 
   async function readDisk(): Promise<Entry | null> {
@@ -123,7 +154,9 @@ export function createStationStore(
 
   function accept(snapshot: Snapshot, source: DataSource): boolean {
     if (current && Date.parse(snapshot.sourceDate) < Date.parse(current.snapshot.sourceDate)) return false;
+    const previous = current?.source;
     current = { snapshot, source, fetchedAt: now() };
+    if (previous && previous !== source) void notifySourceChange(previous, source);
     void writeDisk(current);
     return true;
   }

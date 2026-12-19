@@ -13,6 +13,7 @@ function config(overrides: Partial<StoreConfig> = {}): StoreConfig {
   return {
     officialUrl: OFFICIAL,
     historyUrl: null,
+    alertWebhookUrl: null,
     fallbackFile: null,
     snapshotPath: null,
     refreshMs: 30 * 60_000,
@@ -235,5 +236,37 @@ describe("station store", () => {
       { iso: "2026-12-18", path: "18-12-2026" },
       { iso: "2026-12-17", path: "17-12-2026" },
     ]);
+  });
+
+  it("posts an alert when the data source changes, only if a webhook is configured", async () => {
+    const WEBHOOK = "https://hooks.test/alert";
+    const c = clock(Date.parse("2026-12-18T14:00:00Z"));
+    const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
+      const url = String(input);
+      if (url === `${HISTORY}17-12-2026`) return json(withDate("17/12/2026 0:00:00"));
+      if (url === WEBHOOK) return new Response("ok");
+      return new Response("", { status: url === OFFICIAL ? 503 : 400 });
+    });
+    const store = createStationStore(config({ historyUrl: HISTORY, alertWebhookUrl: WEBHOOK }), { fetch, now: c.now });
+    await store.get();
+    expect(fetch.mock.calls.some(([url]) => String(url) === WEBHOOK)).toBe(false);
+
+    fetch.mockImplementation(async (input) =>
+      String(input) === WEBHOOK ? new Response("ok") : json(withDate("18/12/2026 15:30:00")),
+    );
+    c.advance(6 * 60_000);
+    await store.get();
+    await store.waitForRefresh();
+
+    const alert = fetch.mock.calls.find(([url]) => String(url) === WEBHOOK);
+    expect(alert?.[1]).toMatchObject({ method: "POST" });
+    expect(JSON.parse(String(alert?.[1]?.body)).text).toMatch(/histórico diario oficial a API oficial en tiempo real/);
+
+    const quiet = vi.fn(async (input: RequestInfo | URL) =>
+      String(input) === `${HISTORY}17-12-2026` ? json(withDate("17/12/2026 0:00:00")) : new Response("", { status: 400 }),
+    );
+    const noWebhook = createStationStore(config({ historyUrl: HISTORY }), { fetch: quiet, now: clock(Date.parse("2026-12-18T14:00:00Z")).now });
+    await noWebhook.get();
+    expect(quiet.mock.calls.every(([url]) => String(url).startsWith("https://official.test/"))).toBe(true);
   });
 });

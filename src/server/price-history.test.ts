@@ -1,0 +1,106 @@
+import { existsSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { describe, expect, it, vi } from "vitest";
+import sample from "@/lib/__fixtures__/estaciones-terrestres.real-sample.json";
+import { createPriceHistory, type HistoryConfig } from "./price-history";
+
+const HISTORY = "https://official.test/EstacionesTerrestresHist/";
+const NOW = Date.parse("2026-12-18T14:00:00Z");
+
+function config(overrides: Partial<HistoryConfig> = {}): HistoryConfig {
+  return {
+    historyUrl: HISTORY,
+    dir: mkdtempSync(path.join(tmpdir(), "surtidor-history-")),
+    days: 3,
+    timeoutMs: 1000,
+    delayMs: 0,
+    checkEveryMs: 60 * 60_000,
+    ...overrides,
+  };
+}
+
+const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+const day = (fecha: string, g95: string) => ({
+  ...sample,
+  Fecha: fecha,
+  ListaEESSPrecio: sample.ListaEESSPrecio.map((s) => (s.IDEESS === "4520" ? { ...s, "Precio Gasolina 95 E5": g95 } : s)),
+});
+const sleep = async () => {};
+
+describe("price history", () => {
+  it("downloads the missing days up to yesterday, skips unpublished ones and serves a station's series", async () => {
+    const fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("17-12-2026")) return json(day("17/12/2026 0:00:00", "1,449"));
+      if (url.endsWith("16-12-2026")) return new Response("Bad Request", { status: 400 });
+      if (url.endsWith("15-12-2026")) return json(day("15/12/2026 0:00:00", "1,469"));
+      throw new Error(`unexpected ${url}`);
+    });
+    const history = createPriceHistory(config(), { fetch, now: () => NOW, sleep });
+
+    history.ensure();
+    await history.waitForSync();
+
+    expect(fetch).toHaveBeenCalledTimes(3);
+    const points = await history.forStation("4520");
+    expect(points.map((p) => [p.date, p.prices.g95e5])).toEqual([
+      ["2026-12-15", 1.469],
+      ["2026-12-17", 1.449],
+    ]);
+    expect(await history.forStation("no-existe")).toEqual([]);
+  });
+
+  it("keeps days on disk across restarts, only downloads what is missing and checks at most once an hour", async () => {
+    const c = config();
+    const first = createPriceHistory(c, {
+      fetch: vi.fn(async (input: RequestInfo | URL) =>
+        String(input).endsWith("16-12-2026") ? new Response("", { status: 400 }) : json(day("17/12/2026 0:00:00", "1,449")),
+      ),
+      now: () => NOW,
+      sleep,
+    });
+    first.ensure();
+    await first.waitForSync();
+
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response("", { status: 400 }));
+    let t = NOW;
+    const restarted = createPriceHistory(c, { fetch, now: () => t, sleep });
+    restarted.ensure();
+    await restarted.waitForSync();
+    restarted.ensure();
+    await restarted.waitForSync();
+
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(String(fetch.mock.calls[0][0])).toMatch(/16-12-2026$/);
+    expect((await restarted.summary()).days).toBe(2);
+
+    t += 61 * 60_000;
+    restarted.ensure();
+    await restarted.waitForSync();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("deletes days that fall out of the window", async () => {
+    const c = config({ days: 2 });
+    writeFileSync(path.join(c.dir!, "2026-11-01.json"), JSON.stringify({ "4520": { g95e5: 1.6 } }));
+    const history = createPriceHistory(c, {
+      fetch: vi.fn(async () => new Response("", { status: 400 })),
+      now: () => NOW,
+      sleep,
+    });
+    history.ensure();
+    await history.waitForSync();
+
+    expect(existsSync(path.join(c.dir!, "2026-11-01.json"))).toBe(false);
+    expect(readdirSync(c.dir!)).toEqual([]);
+  });
+
+  it("does nothing when disabled", async () => {
+    const fetch = vi.fn();
+    const history = createPriceHistory(config({ days: 0 }), { fetch, now: () => NOW, sleep });
+    history.ensure();
+    await history.waitForSync();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});

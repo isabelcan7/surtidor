@@ -7,12 +7,14 @@ import type { FuelStats } from "@/lib/fuels";
 import { formatPrice, titleCase } from "@/lib/format";
 import type { Station } from "@/lib/normalize";
 import { openStatus } from "@/lib/schedule";
+import { PriceHistory } from "./price-history";
 
 type Props = {
   station: Station;
   fuels: FuelStats[];
   selectedFuelId: string;
   sourceLabel: string;
+  sourceDate: string;
   favorite: boolean;
   compared: boolean;
   now: Date;
@@ -42,6 +44,7 @@ export function StationDetail({
   fuels,
   selectedFuelId,
   sourceLabel,
+  sourceDate,
   favorite,
   compared,
   now,
@@ -54,6 +57,7 @@ export function StationDetail({
   const fullAddress = `${titleCase(s.address)}, ${s.postalCode} ${titleCase(s.locality || s.municipality)}, ${titleCase(s.province)}`;
   const hasCoords = s.lat !== null && s.lon !== null;
   const offered = fuels.filter((f) => s.prices[f.id] !== undefined);
+  const historyFuel = offered.find((f) => f.id === selectedFuelId) ?? offered[0];
 
   const share = async () => {
     const url = `${location.origin}/?e=${s.id}&f=${selectedFuelId}`;
@@ -185,6 +189,15 @@ export function StationDetail({
           </p>
         )}
       </section>
+
+      {historyFuel && (
+        <PriceHistory
+          stationId={s.id}
+          fuel={historyFuel}
+          currentPrice={s.prices[historyFuel.id]}
+          sourceDate={sourceDate}
+        />
+      )}
 
       <section className="space-y-3 px-5 py-6 text-sm">
         <h3 className="font-semibold">Información</h3>

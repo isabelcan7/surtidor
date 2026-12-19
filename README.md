@@ -15,6 +15,9 @@ Ministerio para la Transición Ecológica y el Reto Demográfico (MITECO). Sin A
 - Móvil: mapa a pantalla completa con panel inferior deslizable.
 - Páginas SEO por provincia y municipio, sitemap y robots.
 - Fecha oficial de los precios siempre visible y aviso si los datos están desactualizados.
+- Evolución del precio de cada gasolinera en los últimos 30 días (histórico diario oficial) y comparación con su
+  media de la semana.
+- `GET /api/health` con la fuente de datos en uso y su antigüedad, y aviso opcional por webhook cuando cambia.
 
 Documentación: [investigación de la API](docs/api-miteco.md) · [arquitectura y decisiones](docs/arquitectura.md).
 
@@ -95,6 +98,18 @@ precio, ahorro y el servicio de datos (caché, reintentos, caídas, respuestas i
 ```
 
 Si no hay ningún dato: `503 { "error": "…" }` con `Retry-After`.
+
+`GET /api/stations/{id}/history` → `{ "points": [{ "date": "2026-12-17", "prices": { "g95e5": 1.449 } }], "collectedDays": 30 }`
+
+`GET /api/health` → `200 { "status": "ok" | "stale", "source": "official" | "daily" | "file", "sourceDate", "ageMinutes",
+"upstreamError", "history": { "days", "oldest", "newest" } }`, o `503 { "status": "down" }` si no hay datos. El
+healthcheck de Docker usa esta ruta, así que también mantiene los datos al día aunque nadie visite la web.
+
+### Avisos
+
+Cada cambio de fuente (por ejemplo, de histórico diario a tiempo real cuando el Ministerio vuelve a publicar) se
+escribe en el log. Si defines `ALERT_WEBHOOK_URL`, además se envía un `POST {"text": "…"}`, compatible con los
+incoming webhooks de Slack. Sin esa variable no se envía nada.
 
 ## Docker
 

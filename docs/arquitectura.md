@@ -70,6 +70,16 @@ src/
 La frecuencia de la aplicación (30 min) es la de publicación del Ministerio. La fecha que se muestra es siempre
 la de la publicación oficial, no la de nuestra descarga.
 
+## Historial de precios
+
+- `src/server/price-history.ts` descarga el histórico diario oficial de los últimos `PRICE_HISTORY_DAYS` días
+  (hasta ayer), uno cada 2 s, y guarda un fichero por día en `.data/history/AAAA-MM-DD.json` con los precios de
+  cada estación (~0,7 MB por día). Los días que salen de la ventana se borran.
+- Se comprueba como mucho una vez por hora, al llegar peticiones (también las del healthcheck). Un día ya guardado
+  no se vuelve a descargar; uno aún no publicado (400) se reintenta en la siguiente comprobación.
+- La ficha pide `/api/stations/{id}/history` y añade como último punto el precio actual. Mientras se descarga el
+  primer arranque (unos minutos) muestra que el historial se está recopilando.
+
 ## Plan ante caídas de la API (como la del 16/12/2026)
 
 1. Se sirve la última información válida con aviso visible y su fecha; si hay histórico diario oficial más
