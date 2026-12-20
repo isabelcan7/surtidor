@@ -16,13 +16,17 @@ Ministerio para la Transición Ecológica y el Reto Demográfico (MITECO). Sin A
 - Páginas SEO por provincia y municipio, regeneradas cada 30 minutos, con datos estructurados schema.org
   (`GasStation`) e imagen para compartir; sitemap y robots.
 - Fecha oficial de los precios siempre visible y aviso si los datos están desactualizados.
-- Evolución del precio de cada gasolinera en los últimos 30 días (histórico diario oficial) y comparación con su
-  media de la semana.
+- Evolución del precio de cada gasolinera en los últimos 30 días (histórico diario oficial), comparación con su
+  media de la semana y fecha del último cambio de precio (busca en todo el archivo guardado, no solo en 30 días).
 - Aviso "Precio sin cambios en N días" en la lista y en la ficha cuando una gasolinera lleva 7 días o más con los
   mismos precios: puede que haya dejado de actualizarlos.
   Esas gasolineras no cuentan como "Más barata" y se pueden ocultar con un filtro.
 - "¿Me compensa ir?": con tu ubicación, cada gasolinera muestra el ahorro neto en euros frente a la más cercana,
   descontando el combustible del desvío. Litros y consumo se ajustan en Filtros y se guardan en el navegador.
+- "Mis descuentos": cada usuario apunta sus descuentos por cadena (céntimos por litro o %) en Filtros. Se aplican a
+  precios, orden, colores y ahorro, y se guardan solo en el navegador.
+- Bot de Telegram opcional por provincia: aviso cuando la más barata baja de un precio y resumen cada lunes.
+- Sitemap con la fecha real del último cambio de precio de cada provincia y municipio.
 - `GET /api/health` con la fuente de datos en uso y su antigüedad, y aviso opcional por webhook cuando cambia.
 
 Documentación: [investigación de la API](docs/api-miteco.md) · [arquitectura y decisiones](docs/arquitectura.md).
@@ -105,7 +109,9 @@ precio, ahorro y el servicio de datos (caché, reintentos, caídas, respuestas i
 
 Si no hay ningún dato: `503 { "error": "…" }` con `Retry-After`.
 
-`GET /api/stations/{id}/history` → `{ "points": [{ "date": "2026-12-17", "prices": { "g95e5": 1.449 } }], "collectedDays": 30 }`
+`GET /api/stations/{id}/history` → `{ "points": [{ "date": "2026-12-17", "prices": { "g95e5": 1.449 } }], "collectedDays": 30,
+"lastChange": { "date": "2026-12-03", "atLeast": false } }`. `atLeast: true` significa que el precio ya era el mismo el
+día más antiguo guardado, así que pudo cambiar antes.
 
 `GET /api/health` → `200 { "status": "ok" | "stale", "source": "official" | "daily" | "file", "sourceDate", "ageMinutes",
 "upstreamError", "history": { "days", "oldest", "newest" }, "brandCandidates": [...] }`, o `503 { "status": "down" }`
@@ -174,6 +180,23 @@ cd .next/standalone && NODE_ENV=production node server.js   # puerto 3000; usa P
 **Vercel u otro serverless** también funciona sin cambios, con dos matices: cada instancia en frío descarga la
 API una vez y el disco es efímero (usa `SNAPSHOT_PATH=/tmp/snapshot.json`). Si la API oficial está caída en ese
 momento y la instancia no tiene datos, responderá 503.
+
+### Bot de Telegram
+
+Está apagado por defecto. Para encenderlo:
+
+1. En Telegram, habla con [@BotFather](https://t.me/BotFather), escribe `/newbot` y sigue los pasos. Te dará un token.
+2. Pon `TELEGRAM_BOT_TOKEN=<el token>` en `.env` y reinicia (`docker compose up -d`).
+
+El bot pregunta a Telegram por mensajes nuevos (no necesita una dirección pública) y guarda las suscripciones en
+`.data/telegram.json`. Comandos: `/provincia Toledo`, `/carburante 95|98|diesel|glp`, `/aviso 1,45` (o `/aviso no`),
+`/resumen` y `/baja`. Cada 10 minutos comprueba los avisos, y los lunes a partir de las 9:00 envía el resumen semanal.
+Solo cuenta gasolineras que han cambiado su precio en la última semana.
+
+## Licencia
+
+Código bajo licencia [MIT](LICENSE). Los datos de precios no son de este proyecto: son del Ministerio, que permite
+reutilizarlos citando la fuente y la fecha, sin cambiar su sentido y sin dar a entender que los respalda.
 
 ## Créditos de datos
 

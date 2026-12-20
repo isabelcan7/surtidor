@@ -31,28 +31,60 @@ export type QueryContext = {
   origin: LngLat | null;
   favorites: ReadonlySet<string>;
   unchanged: Readonly<Record<string, number>>;
+  discounts: readonly Discount[];
   now: Date;
 };
 
 export type Row = {
   station: Station;
   price: number;
+  listPrice: number;
   distanceKm: number | null;
 };
+
+export type Discount = { brand: string; amount: number; unit: "cts" | "%" };
+
+const DISCOUNT_MAX = { cts: 100, "%": 50 } as const;
+
+export const validDiscount = (d: Partial<Discount>): d is Discount =>
+  typeof d.brand === "string" &&
+  d.brand.length > 0 &&
+  (d.unit === "cts" || d.unit === "%") &&
+  typeof d.amount === "number" &&
+  d.amount > 0 &&
+  d.amount <= DISCOUNT_MAX[d.unit];
+
+export function parseDiscounts(raw: string | null): Discount[] {
+  try {
+    const value = JSON.parse(raw ?? "[]");
+    return Array.isArray(value) ? value.filter(validDiscount) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function applyDiscount(price: number, d: Discount | undefined): number {
+  if (!d) return price;
+  const value = d.unit === "cts" ? price - d.amount / 100 : price * (1 - d.amount / 100);
+  return Math.max(0, Math.round(value * 1000) / 1000);
+}
 
 export type Tier = "low" | "mid" | "high";
 export type Tiers = { low: number; high: number };
 
 export function selectRows(stations: Station[], fuelId: string, f: Filters, ctx: QueryContext): Row[] {
   const brands = new Set(f.brands);
-  const brandKey = brands.size ? brandIndexOf(stations).keyOf : null;
+  const discounts = new Map(ctx.discounts.map((d) => [d.brand, d]));
+  const brandKey = brands.size || discounts.size ? brandIndexOf(stations).keyOf : null;
   const rows: Row[] = [];
   for (const s of stations) {
-    const price = s.prices[fuelId];
-    if (price === undefined) continue;
+    const listPrice = s.prices[fuelId];
+    if (listPrice === undefined) continue;
+    const key = brandKey?.(s.brand);
+    const price = key ? applyDiscount(listPrice, discounts.get(key)) : listPrice;
     if (f.priceMin !== null && price < f.priceMin) continue;
     if (f.priceMax !== null && price > f.priceMax) continue;
-    if (brandKey && !brands.has(brandKey(s.brand))) continue;
+    if (brands.size && !brands.has(key!)) continue;
     if (f.provinceId && s.provinceId !== f.provinceId) continue;
     if (f.favoritesOnly && !ctx.favorites.has(s.id)) continue;
     if (f.hideUnchanged && ctx.unchanged[s.id] !== undefined) continue;
@@ -60,7 +92,7 @@ export function selectRows(stations: Station[], fuelId: string, f: Filters, ctx:
     const d = ctx.origin && hasCoords ? distanceKm(ctx.origin, { lat: s.lat!, lon: s.lon! }) : null;
     if (f.radiusKm !== null && ctx.origin && (d === null || d > f.radiusKm)) continue;
     if (f.openNow && openStatus(s.schedule, s.provinceId, ctx.now) !== "open") continue;
-    rows.push({ station: s, price, distanceKm: d });
+    rows.push({ station: s, price, listPrice, distanceKm: d });
   }
   return rows;
 }

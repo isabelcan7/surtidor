@@ -1,6 +1,7 @@
 import { mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { gzipSync } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
 import sample from "@/lib/__fixtures__/estaciones-terrestres.real-sample.json";
 import { createPriceHistory, type HistoryConfig } from "./price-history";
@@ -114,6 +115,30 @@ describe("price history", () => {
       ["2026-12-15", 1.5],
       ["2026-12-17", 1.449],
     ]);
+  });
+
+  it("finds the last price change in the archive beyond the loaded days", async () => {
+    const c = config({ days: 2 });
+    const write = (iso: string, data: unknown) =>
+      writeFileSync(path.join(c.dir!, `${iso}.json.gz`), gzipSync(JSON.stringify(data)));
+    write("2026-11-01", { a: { g95e5: 1.5 }, b: { g95e5: 1.6 } });
+    write("2026-11-20", { a: { g95e5: 1.45 }, b: { g95e5: 1.6 } });
+    write("2026-12-16", { a: { g95e5: 1.45 }, b: { g95e5: 1.6 }, c: { g95e5: 1.7 } });
+    write("2026-12-17", { a: { g95e5: 1.45 }, b: { g95e5: 1.6 }, c: { g95e5: 1.7 } });
+    const history = createPriceHistory(c, { fetch: vi.fn(), now: () => NOW, sleep });
+    const stations = [
+      { id: "a", prices: { g95e5: 1.45 } },
+      { id: "b", prices: { g95e5: 1.6 } },
+      { id: "c", prices: { g95e5: 1.65 } },
+      { id: "d", prices: { g95e5: 1.5 } },
+    ];
+
+    expect(Object.fromEntries(await history.lastChanges(stations, "2026-12-18"))).toEqual({
+      a: { date: "2026-11-20", atLeast: false },
+      b: { date: "2026-11-01", atLeast: true },
+      c: { date: "2026-12-18", atLeast: false },
+    });
+    expect(await history.unchanged(stations, "2026-12-18")).toEqual({ a: 28, b: 47 });
   });
 
   it("lists the stations whose prices have not changed in a week or more", async () => {

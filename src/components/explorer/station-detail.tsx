@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import type { FuelStats } from "@/lib/fuels";
 import { formatPrice, titleCase } from "@/lib/format";
 import type { Station } from "@/lib/normalize";
+import { applyDiscount, type Discount } from "@/lib/query";
 import { openStatus } from "@/lib/schedule";
 import { PriceHistory } from "./price-history";
 
@@ -16,6 +17,7 @@ type Props = {
   sourceLabel: string;
   sourceDate: string;
   unchangedDays: number | undefined;
+  discount: Discount | undefined;
   favorite: boolean;
   compared: boolean;
   now: Date;
@@ -47,6 +49,7 @@ export function StationDetail({
   sourceLabel,
   sourceDate,
   unchangedDays,
+  discount,
   favorite,
   compared,
   now,
@@ -186,6 +189,11 @@ export function StationDetail({
                 <span className="shrink-0 text-right tabular-nums">
                   <span className="text-base font-semibold">{formatPrice(price)}</span>
                   <span className="ml-1 text-xs text-muted-foreground">{f.unit}</span>
+                  {discount && (
+                    <span className="block text-xs text-emerald-700">
+                      {formatPrice(applyDiscount(price, discount))} con tu descuento
+                    </span>
+                  )}
                 </span>
               </li>
             );

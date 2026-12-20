@@ -47,6 +47,9 @@ src/
     station-store.ts  descarga, caché, disco, reintentos
     places.ts         agrupación por provincia/municipio (SEO)
     seo.ts            carga con tiempo límite y Open Graph de las páginas SEO
+    price-history.ts  histórico diario, último cambio de precio y precios sin cambios
+    telegram-bot.ts   bot opcional de Telegram (avisos y resumen semanal por provincia)
+  instrumentation.ts  arranca el bot al iniciar el servidor si hay TELEGRAM_BOT_TOKEN
   app/
     page.tsx                         aplicación (mapa + listado)
     api/stations/route.ts            datos al cliente
@@ -95,11 +98,22 @@ la de la publicación oficial, no la de nuestra descarga.
   no se vuelve a descargar; uno aún no publicado (400) se reintenta en la siguiente comprobación.
 - La ficha pide `/api/stations/{id}/history` y añade como último punto el precio actual. Mientras se descarga el
   primer arranque (unos minutos) muestra que el historial se está recopilando.
+- Último cambio de precio: se recorren los días hacia atrás, primero los cargados en memoria y después los ficheros
+  del archivo uno a uno, hasta encontrar un día con otros precios. El resultado se guarda en memoria hasta que cambian
+  los datos o el historial. Lo usan la ficha, `unchanged` y el `lastmod` del sitemap (la fecha más reciente de las
+  gasolineras de cada provincia o municipio).
 - `/api/stations` incluye `unchanged`: para cada estación con los mismos precios (todos sus carburantes) desde hace
   7 días o más, cuántos días lleva así, contando con los días cargados. Se calcula una vez por cada versión de los
   datos y del historial. La lista y la ficha lo muestran como aviso.
 - Las estaciones con ese aviso no reciben la etiqueta "Más barata" y se pueden ocultar con el filtro "Ocultar precios
   sin cambios".
+
+## Mis descuentos
+
+- Cada descuento es `{ cadena, cantidad, céntimos o % }`, guardado en `localStorage` (`surtidor:descuentos`). La cadena
+  es la clave agrupada de `src/lib/brands.ts`, así que un descuento de Repsol vale para todas sus variantes de rótulo.
+- `selectRows` aplica el descuento y guarda el precio original en `listPrice`. Todo lo demás (orden, colores, "Más
+  barata", ahorro) usa el precio con descuento. El comparador sigue mostrando el precio del cartel.
 
 ## ¿Me compensa ir?
 

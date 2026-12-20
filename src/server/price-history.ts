@@ -2,7 +2,13 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 import { gunzip as gunzipCb, gzip as gzipCb } from "node:zlib";
-import { type HistoryPoint, UNCHANGED_WARNING_DAYS, unchangedDays } from "@/lib/history";
+import {
+  daysBetween,
+  type HistoryPoint,
+  type LastChange,
+  samePrices,
+  UNCHANGED_WARNING_DAYS,
+} from "@/lib/history";
 import type { Station } from "@/lib/normalize";
 import { configFromEnv, fetchSnapshot, minimumStations, recentDays, sameCount } from "./station-store";
 
@@ -50,7 +56,7 @@ export function createPriceHistory(
   let inflight: Promise<void> | null = null;
   let lastRun = -Infinity;
   let version = 0;
-  let unchangedCache: { key: string; stations: PricedStation[]; result: Record<string, number> } | null = null;
+  let changesCache: { key: string; stations: PricedStation[]; result: Promise<Map<string, LastChange>> } | null = null;
   const enabled = Boolean(config.historyUrl) && config.days > 0;
 
   function load(): Promise<void> {
@@ -168,19 +174,74 @@ export function createPriceHistory(
       .sort((a, b) => a.date.localeCompare(b.date));
   }
 
-  async function unchanged(stations: PricedStation[], today: string): Promise<Record<string, number>> {
+  async function readDay(iso: string): Promise<DayPrices | null> {
+    if (!config.dir) return null;
+    try {
+      return JSON.parse((await gunzip(await fs.readFile(path.join(config.dir, `${iso}.json.gz`)))).toString("utf8"));
+    } catch (e) {
+      console.error("[price-history] Fichero ilegible:", iso, (e as Error).message);
+      return null;
+    }
+  }
+
+  async function archivedBefore(iso: string): Promise<string[]> {
+    if (!config.dir) return [];
+    const files = await fs.readdir(config.dir).catch(() => [] as string[]);
+    return files
+      .map((f) => DAY_FILE.exec(f))
+      .filter((m): m is RegExpExecArray => Boolean(m?.[2]) && m![1] < iso)
+      .map((m) => m[1])
+      .sort()
+      .reverse();
+  }
+
+  async function traceChanges(stations: PricedStation[], today: string): Promise<Map<string, LastChange>> {
+    const result = new Map<string, LastChange>();
+    const open = new Map<string, Record<string, number>>();
+    for (const s of stations) if (Object.keys(s.prices).length) open.set(s.id, s.prices);
+    const visit = (date: string, data: DayPrices) => {
+      for (const [id, prices] of open) {
+        const day = data[id];
+        if (!day) continue;
+        if (samePrices(prices, day)) {
+          result.set(id, { date, atLeast: true });
+        } else {
+          result.set(id, { date: result.get(id)?.date ?? today, atLeast: false });
+          open.delete(id);
+        }
+      }
+    };
+    const loaded = [...days.keys()].sort().reverse();
+    for (const date of loaded) visit(date, days.get(date)!);
+    for (const date of await archivedBefore(loaded.at(-1) ?? today)) {
+      if (!open.size) break;
+      const data = await readDay(date);
+      if (data) visit(date, data);
+    }
+    return result;
+  }
+
+  async function lastChanges(stations: PricedStation[], today: string): Promise<Map<string, LastChange>> {
     await load();
     const key = `${today}|${version}`;
-    if (unchangedCache?.key === key && unchangedCache.stations === stations) return unchangedCache.result;
-    const dates = [...days.keys()].sort();
-    const result: Record<string, number> = {};
-    for (const s of stations) {
-      const points = dates.flatMap((date) => (days.get(date)![s.id] ? [{ date, prices: days.get(date)![s.id] }] : []));
-      const count = unchangedDays(s.prices, points, today);
-      if (count >= UNCHANGED_WARNING_DAYS) result[s.id] = count;
+    if (changesCache?.key !== key || changesCache.stations !== stations) {
+      changesCache = { key, stations, result: traceChanges(stations, today) };
     }
-    unchangedCache = { key, stations, result };
+    return changesCache.result;
+  }
+
+  async function unchanged(stations: PricedStation[], today: string): Promise<Record<string, number>> {
+    const result: Record<string, number> = {};
+    for (const [id, change] of await lastChanges(stations, today)) {
+      const count = daysBetween(change.date, today);
+      if (count >= UNCHANGED_WARNING_DAYS) result[id] = count;
+    }
     return result;
+  }
+
+  async function day(iso: string): Promise<DayPrices | undefined> {
+    await load();
+    return days.get(iso);
   }
 
   async function summary(): Promise<{ enabled: boolean; days: number; oldest: string | null; newest: string | null }> {
@@ -189,7 +250,7 @@ export function createPriceHistory(
     return { enabled, days: dates.length, oldest: dates[0] ?? null, newest: dates.at(-1) ?? null };
   }
 
-  return { ensure, forStation, unchanged, summary, waitForSync: () => inflight ?? Promise.resolve() };
+  return { ensure, forStation, lastChanges, unchanged, day, summary, waitForSync: () => inflight ?? Promise.resolve() };
 }
 
 const globalHistory = globalThis as unknown as { __priceHistory?: ReturnType<typeof createPriceHistory> };

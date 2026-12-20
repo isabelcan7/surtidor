@@ -10,7 +10,7 @@ import { brandIndexOf } from "@/lib/brands";
 import type { FuelStats } from "@/lib/fuels";
 import { formatPrice, titleCase } from "@/lib/format";
 import type { Station } from "@/lib/normalize";
-import { EMPTY_FILTERS, validTripValue, type Filters, type Trip } from "@/lib/query";
+import { EMPTY_FILTERS, validDiscount, validTripValue, type Discount, type Filters, type Trip } from "@/lib/query";
 
 type Props = {
   filters: Filters;
@@ -19,6 +19,8 @@ type Props = {
   hasOrigin: boolean;
   trip: Trip;
   onTripChange: (t: Trip) => void;
+  discounts: Discount[];
+  onDiscountsChange: (d: Discount[]) => void;
   onChange: (f: Filters) => void;
   onProvince: (provinceId: string | null) => void;
   onLocate: () => void;
@@ -47,6 +49,8 @@ export function FiltersPanel({
   hasOrigin,
   trip,
   onTripChange,
+  discounts,
+  onDiscountsChange,
   onChange,
   onProvince,
   onLocate,
@@ -75,6 +79,16 @@ export function FiltersPanel({
       .map(([key, count]) => [key, labelOf(key), count] as const)
       .sort((a, b) => b[2] - a[2]);
   }, [stations, fuel.id, filters.provinceId]);
+
+  const allBrands = useMemo(() => {
+    const { keyOf, labelOf } = brandIndexOf(stations);
+    const counts = new Map<string, number>();
+    for (const s of stations) counts.set(keyOf(s.brand), (counts.get(keyOf(s.brand)) ?? 0) + 1);
+    return [...counts]
+      .filter(([, count]) => count > 1)
+      .sort((a, b) => b[1] - a[1])
+      .map(([key]) => [key, labelOf(key)] as const);
+  }, [stations]);
 
   const q = brandQuery.trim().toLocaleLowerCase("es");
   const matching = q ? brands.filter(([, label]) => label.toLocaleLowerCase("es").includes(q)) : brands;
@@ -198,6 +212,8 @@ export function FiltersPanel({
         </p>
       </section>
 
+      <DiscountsSection brands={allBrands} discounts={discounts} onChange={onDiscountsChange} />
+
       <section className="space-y-2.5">
         <div className="flex items-baseline justify-between">
           <span className="text-xs font-medium text-muted-foreground">Marca</span>
@@ -267,5 +283,87 @@ function TripField({
         }}
       />
     </div>
+  );
+}
+
+function DiscountsSection({
+  brands,
+  discounts,
+  onChange,
+}: {
+  brands: readonly (readonly [string, string])[];
+  discounts: Discount[];
+  onChange: (d: Discount[]) => void;
+}) {
+  const [brand, setBrand] = useState("");
+  const [amount, setAmount] = useState("");
+  const [unit, setUnit] = useState<Discount["unit"]>("cts");
+  const labels = new Map(brands);
+  const candidate = { brand, amount: Number(amount.replace(",", ".")), unit };
+  const valid = validDiscount(candidate);
+
+  return (
+    <section className="space-y-2.5">
+      <span className="text-xs font-medium text-muted-foreground">Mis descuentos</span>
+      {discounts.length > 0 && (
+        <ul className="space-y-1">
+          {discounts.map((d) => (
+            <li key={d.brand} className="flex items-center justify-between rounded-md bg-muted/60 px-2.5 py-1.5 text-sm">
+              <span>
+                {labels.get(d.brand) ?? d.brand} · {d.amount.toLocaleString("es-ES")} {d.unit === "cts" ? "cts/l" : "%"}
+              </span>
+              <button
+                type="button"
+                className="text-xs underline-offset-2 hover:underline"
+                onClick={() => onChange(discounts.filter((x) => x.brand !== d.brand))}
+                aria-label={`Quitar descuento de ${labels.get(d.brand) ?? d.brand}`}
+              >
+                Quitar
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form
+        className="grid grid-cols-[1fr_4.5rem_4.5rem] gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!valid) return;
+          onChange([...discounts.filter((x) => x.brand !== candidate.brand), candidate]);
+          setAmount("");
+        }}
+      >
+        <select
+          aria-label="Cadena"
+          value={brand}
+          onChange={(e) => setBrand(e.target.value)}
+          className="h-9 min-w-0 rounded-lg border bg-background px-2 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        >
+          <option value="">Cadena…</option>
+          {brands.map(([key, label]) => (
+            <option key={key} value={key}>
+              {label}
+            </option>
+          ))}
+        </select>
+        <Input aria-label="Descuento" inputMode="decimal" placeholder="10" value={amount} onChange={(e) => setAmount(e.target.value)} />
+        <select
+          aria-label="Unidad del descuento"
+          value={unit}
+          onChange={(e) => setUnit(e.target.value as Discount["unit"])}
+          className="h-9 rounded-lg border bg-background px-2 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        >
+          <option value="cts">cts/l</option>
+          <option value="%">%</option>
+        </select>
+        <Button type="submit" variant="outline" size="sm" className="col-span-3" disabled={!valid}>
+          Añadir descuento
+        </Button>
+      </form>
+      <p className="text-xs text-muted-foreground">
+        Se aplica a todas las gasolineras de la cadena: precios, orden, colores y ahorro. Se guarda solo en este
+        navegador.
+      </p>
+    </section>
   );
 }

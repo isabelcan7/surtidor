@@ -4,9 +4,17 @@ import { ArrowDownRight, ArrowRight, ArrowUpRight } from "lucide-react";
 import { useEffect, useMemo, useState, type KeyboardEvent, type PointerEvent } from "react";
 import type { FuelStats } from "@/lib/fuels";
 import { formatPrice } from "@/lib/format";
-import { fuelSeries, isoDayInMadrid, weekComparison, type HistoryPoint, type TrendPoint } from "@/lib/history";
+import {
+  fuelSeries,
+  isoDayInMadrid,
+  weekComparison,
+  type HistoryPoint,
+  type LastChange,
+  type TrendPoint,
+} from "@/lib/history";
 
-type Loaded = { stationId: string; points: HistoryPoint[]; collectedDays: number } | { stationId: string; error: true };
+type Body = { points: HistoryPoint[]; collectedDays: number; lastChange: LastChange | null };
+type Loaded = ({ stationId: string } & Body) | { stationId: string; error: true };
 
 const W = 320;
 const H = 132;
@@ -14,6 +22,8 @@ const PAD = { top: 10, right: 8, bottom: 22, left: 40 };
 
 const dayLabel = new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "short", timeZone: "UTC" });
 const formatDay = (iso: string) => dayLabel.format(new Date(`${iso}T00:00:00Z`));
+const longDayLabel = new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+const formatLongDay = (iso: string) => longDayLabel.format(new Date(`${iso}T00:00:00Z`));
 
 export function PriceHistory({
   stationId,
@@ -33,8 +43,8 @@ export function PriceHistory({
     let cancelled = false;
     fetch(`/api/stations/${encodeURIComponent(stationId)}/history`)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((body: { points: HistoryPoint[]; collectedDays: number }) => {
-        if (!cancelled) setLoaded({ stationId, points: body.points, collectedDays: body.collectedDays });
+      .then((body: Body) => {
+        if (!cancelled) setLoaded({ stationId, ...body });
       })
       .catch(() => {
         if (!cancelled) setLoaded({ stationId, error: true });
@@ -62,6 +72,12 @@ export function PriceHistory({
         </h3>
         {series.length > 1 && <span className="text-xs text-muted-foreground">últimos {series.length} días</span>}
       </div>
+      {current && !("error" in current) && current.lastChange && (
+        <p className="mt-2 text-xs text-muted-foreground">
+          Último cambio de precio: {formatLongDay(current.lastChange.date)}
+          {current.lastChange.atLeast && " o antes"}
+        </p>
+      )}
       {!current ? (
         <p className="mt-2 text-xs text-muted-foreground">Cargando historial…</p>
       ) : "error" in current ? (

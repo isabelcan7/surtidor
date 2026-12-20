@@ -158,7 +158,15 @@ const StationRow = memo(function StationRow({
         </span>
         <span className="shrink-0 text-right">
           <span className="block text-base font-semibold tabular-nums tracking-tight">{formatPrice(row.price)}</span>
-          <span className="block text-[11px] text-muted-foreground">{unit}</span>
+          {row.listPrice !== row.price && (
+            <span className="block text-[11px] tabular-nums text-muted-foreground line-through" aria-label="Precio sin descuento">
+              {formatPrice(row.listPrice)}
+            </span>
+          )}
+          <span className="block text-[11px] text-muted-foreground">
+            {unit}
+            {row.listPrice !== row.price && " con tu descuento"}
+          </span>
         </span>
       </button>
     </li>

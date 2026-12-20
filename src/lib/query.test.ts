@@ -3,9 +3,11 @@ import sample from "./__fixtures__/estaciones-terrestres.real-sample.json";
 import { distanceKm } from "./geo";
 import { normalize, type RawResponse } from "./normalize";
 import {
+  applyDiscount,
   DEFAULT_TRIP,
   EMPTY_FILTERS,
   netSavings,
+  parseDiscounts,
   parseTrip,
   priceTiers,
   savings,
@@ -19,7 +21,7 @@ import {
 } from "./query";
 
 const { stations } = normalize(sample as RawResponse);
-const ctx: QueryContext = { origin: null, favorites: new Set(), unchanged: {}, now: new Date("2026-12-16T12:00:00Z") };
+const ctx: QueryContext = { origin: null, favorites: new Set(), unchanged: {}, discounts: [], now: new Date("2026-12-16T12:00:00Z") };
 const puertaDelSol = { lat: 40.4169, lon: -3.7035 };
 
 describe("distanceKm", () => {
@@ -155,7 +157,12 @@ describe("savings and summary", () => {
 });
 
 describe("netSavings", () => {
-  const row = (i: number, price: number, distanceKm: number | null): Row => ({ station: stations[i], price, distanceKm });
+  const row = (i: number, price: number, distanceKm: number | null): Row => ({
+    station: stations[i],
+    price,
+    listPrice: price,
+    distanceKm,
+  });
   const rows = [row(0, 1.6, 1), row(1, 1.5, 4), row(2, 1.55, 20), row(3, 1.4, null)];
 
   it("compares each station with the nearest one, subtracting the fuel spent on the extra round trip", () => {
@@ -190,5 +197,38 @@ describe("parseTrip", () => {
     expect(parseTrip(JSON.stringify({ amount: 0, consumption: "x" }))).toEqual(DEFAULT_TRIP);
     expect(parseTrip("{roto")).toEqual(DEFAULT_TRIP);
     expect(parseTrip(null)).toEqual(DEFAULT_TRIP);
+  });
+});
+
+describe("discounts", () => {
+  it("takes cents or a percentage off the price", () => {
+    expect(applyDiscount(1.549, { brand: "REPSOL", amount: 10, unit: "cts" })).toBe(1.449);
+    expect(applyDiscount(1.5, { brand: "REPSOL", amount: 3, unit: "%" })).toBe(1.455);
+    expect(applyDiscount(1.5, undefined)).toBe(1.5);
+  });
+
+  it("applies the discount to every station of the chain and keeps the list price", () => {
+    const rows = selectRows(stations, "g95e5", { ...EMPTY_FILTERS, provinceId: "28" }, {
+      ...ctx,
+      discounts: [{ brand: "REPSOL", amount: 10, unit: "cts" }],
+    });
+    const repsol = rows.filter((r) => r.station.brand.startsWith("REPSOL"));
+    expect(repsol.length).toBeGreaterThan(0);
+    for (const r of repsol) expect(r.price).toBeCloseTo(r.listPrice - 0.1, 3);
+    for (const r of rows.filter((r) => !r.station.brand.startsWith("REPSOL"))) expect(r.price).toBe(r.listPrice);
+  });
+
+  it("ignores stored discounts that are not valid", () => {
+    expect(
+      parseDiscounts(
+        JSON.stringify([
+          { brand: "REPSOL", amount: 10, unit: "cts" },
+          { brand: "BP", amount: 0, unit: "cts" },
+          { brand: "CEPSA", amount: 80, unit: "%" },
+          { brand: "", amount: 5, unit: "cts" },
+        ]),
+      ),
+    ).toEqual([{ brand: "REPSOL", amount: 10, unit: "cts" }]);
+    expect(parseDiscounts("no")).toEqual([]);
   });
 });

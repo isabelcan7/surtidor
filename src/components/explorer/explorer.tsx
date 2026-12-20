@@ -6,16 +6,19 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DEFAULT_FUEL_ID, type FuelStats } from "@/lib/fuels";
 import { formatPrice, formatSourceDate } from "@/lib/format";
+import { brandIndexOf } from "@/lib/brands";
 import { boundsOf, type Bounds } from "@/lib/geo";
 import {
   EMPTY_FILTERS,
   netSavings,
+  parseDiscounts,
   parseTrip,
   priceTiers,
   selectRows,
   sortRows,
   summarize,
   withinBounds,
+  type Discount,
   type Filters,
   type SortKey,
   type Trip,
@@ -90,6 +93,12 @@ export function Explorer() {
   const [storedTrip, storeTrip] = useStoredValue("surtidor:repostaje");
   const trip = useMemo(() => parseTrip(storedTrip), [storedTrip]);
   const setTrip = useCallback((t: Trip) => storeTrip(JSON.stringify(t)), [storeTrip]);
+  const [storedDiscounts, storeDiscounts] = useStoredValue("surtidor:descuentos");
+  const discounts = useMemo(() => parseDiscounts(storedDiscounts), [storedDiscounts]);
+  const setDiscounts = useCallback(
+    (next: Discount[]) => storeDiscounts(next.length ? JSON.stringify(next) : null),
+    [storeDiscounts],
+  );
   const initialFocusDone = useRef(false);
 
   const stations = useMemo(() => data?.stations ?? [], [data]);
@@ -100,8 +109,9 @@ export function Explorer() {
 
   const unchanged = useMemo(() => data?.unchanged ?? {}, [data]);
   const rows = useMemo(
-    () => (fuel ? selectRows(stations, fuel.id, filters, { origin, favorites: favoriteSet, unchanged, now }) : []),
-    [stations, fuel, filters, origin, favoriteSet, unchanged, now],
+    () => (fuel ? selectRows(stations, fuel.id, filters, { origin, favorites: favoriteSet, unchanged, discounts, now })
+        : []),
+    [stations, fuel, filters, origin, favoriteSet, unchanged, discounts, now],
   );
   const tripSavings = useMemo(
     () => (origin && fuel?.unit === "€/l" ? netSavings(rows, trip, unchanged) : null),
@@ -258,6 +268,7 @@ export function Explorer() {
           sourceLabel={formatSourceDate(data.status.sourceDate, data.status.source)}
           sourceDate={data.status.sourceDate}
           unchangedDays={data.unchanged[selected.id]}
+          discount={discounts.find((d) => d.brand === brandIndexOf(stations).keyOf(selected.brand))}
           favorite={favoriteSet.has(selected.id)}
           compared={compare.ids.includes(selected.id)}
           now={now}
@@ -279,6 +290,8 @@ export function Explorer() {
           hasOrigin={!!origin}
           trip={trip}
           onTripChange={setTrip}
+          discounts={discounts}
+          onDiscountsChange={setDiscounts}
           onChange={setFilters}
           onProvince={onProvince}
           onLocate={locate}

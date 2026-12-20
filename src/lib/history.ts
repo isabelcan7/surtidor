@@ -28,17 +28,12 @@ export function weekComparison(series: TrendPoint[]): { average: number; diff: n
 
 export const UNCHANGED_WARNING_DAYS = 7;
 
-const samePrices = (a: Record<string, number>, b: Record<string, number>) => {
+export function samePrices(a: Record<string, number>, b: Record<string, number>): boolean {
   const keys = Object.keys(a);
   return keys.length > 0 && keys.length === Object.keys(b).length && keys.every((k) => a[k] === b[k]);
-};
-
-export function unchangedDays(current: Record<string, number>, points: HistoryPoint[], today: string): number {
-  let since = today;
-  for (let i = points.length - 1; i >= 0; i--) {
-    if (points[i].date > today) continue;
-    if (!samePrices(current, points[i].prices)) break;
-    since = points[i].date;
-  }
-  return Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${since}T00:00:00Z`)) / 86_400_000);
 }
+
+export const daysBetween = (from: string, to: string) =>
+  Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+
+export type LastChange = { date: string; atLeast: boolean };
