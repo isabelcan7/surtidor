@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import type { FuelStats } from "@/lib/fuels";
+import { groupFuels, type FuelStats } from "@/lib/fuels";
 import { formatEuros, formatPrice, titleCase } from "@/lib/format";
 import type { Station } from "@/lib/normalize";
 import { savings } from "@/lib/query";
@@ -154,7 +154,7 @@ function SavingsCalculator({
             <label className="space-y-1.5 text-xs font-medium text-muted-foreground">
               Carburante
               <select className={selectClass} value={fuelId} onChange={(e) => setFuelId(e.target.value)}>
-                <FuelOptions fuels={fuels} />
+                <FuelOptions groups={groupFuels(fuels)} />
               </select>
             </label>
             <label className="space-y-1.5 text-xs font-medium text-muted-foreground">

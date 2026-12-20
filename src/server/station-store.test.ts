@@ -1,4 +1,4 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -153,6 +153,20 @@ describe("station store", () => {
 
     expect(snapshot.stations).toHaveLength(sample.ListaEESSPrecio.length);
     expect(status.source).toBe("official");
+  });
+
+  it("uses the current fuel names when it restores an older snapshot", async () => {
+    const snapshotPath = path.join(mkdtempSync(path.join(tmpdir(), "surtidor-")), "snapshot.json");
+    const c = clock();
+    const first = createStationStore(config({ snapshotPath }), { fetch: vi.fn(async () => json(sample)), now: c.now });
+    await first.get();
+    await vi.waitFor(() => expect(readFileSync(snapshotPath, "utf8")).toContain('"label":"Gasolina 95 E5"'));
+    writeFileSync(snapshotPath, readFileSync(snapshotPath, "utf8").replace('"label":"Gasolina 95 E5"', '"label":"Nombre antiguo"'));
+    expect(readFileSync(snapshotPath, "utf8")).toContain("Nombre antiguo");
+
+    const { snapshot } = await createStationStore(config({ snapshotPath }), { fetch: vi.fn(), now: c.now }).get();
+
+    expect(snapshot.fuels.find((f) => f.id === "g95e5")?.label).toBe("Gasolina 95 E5");
   });
 
   it("falls back to the newest published daily history when the live endpoint is empty", async () => {

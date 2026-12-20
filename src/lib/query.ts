@@ -1,4 +1,5 @@
 import { brandIndexOf } from "./brands";
+import { cheapestFuelId } from "./fuels";
 import { distanceKm, inBounds, type Bounds, type LngLat } from "./geo";
 import type { Station } from "./normalize";
 import { openStatus } from "./schedule";
@@ -37,6 +38,7 @@ export type QueryContext = {
 
 export type Row = {
   station: Station;
+  fuelId: string;
   price: number;
   listPrice: number;
   distanceKm: number | null;
@@ -72,14 +74,15 @@ export function applyDiscount(price: number, d: Discount | undefined): number {
 export type Tier = "low" | "mid" | "high";
 export type Tiers = { low: number; high: number };
 
-export function selectRows(stations: Station[], fuelId: string, f: Filters, ctx: QueryContext): Row[] {
+export function selectRows(stations: Station[], fuelIds: string[], f: Filters, ctx: QueryContext): Row[] {
   const brands = new Set(f.brands);
   const discounts = new Map(ctx.discounts.map((d) => [d.brand, d]));
   const brandKey = brands.size || discounts.size ? brandIndexOf(stations).keyOf : null;
   const rows: Row[] = [];
   for (const s of stations) {
+    const fuelId = cheapestFuelId(s.prices, fuelIds);
+    if (fuelId === undefined) continue;
     const listPrice = s.prices[fuelId];
-    if (listPrice === undefined) continue;
     const key = brandKey?.(s.brand);
     const price = key ? applyDiscount(listPrice, discounts.get(key)) : listPrice;
     if (f.priceMin !== null && price < f.priceMin) continue;
@@ -92,7 +95,7 @@ export function selectRows(stations: Station[], fuelId: string, f: Filters, ctx:
     const d = ctx.origin && hasCoords ? distanceKm(ctx.origin, { lat: s.lat!, lon: s.lon! }) : null;
     if (f.radiusKm !== null && ctx.origin && (d === null || d > f.radiusKm)) continue;
     if (f.openNow && openStatus(s.schedule, s.provinceId, ctx.now) !== "open") continue;
-    rows.push({ station: s, price, listPrice, distanceKm: d });
+    rows.push({ station: s, fuelId, price, listPrice, distanceKm: d });
   }
   return rows;
 }

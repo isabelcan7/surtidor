@@ -31,7 +31,7 @@ export default async function ProvincesPage() {
             <tr className="border-b bg-muted/40 text-left">
               <th className="p-3 font-medium">Provincia</th>
               <th className="p-3 text-right font-medium">Gasolineras</th>
-              <th className="p-3 text-right font-medium">Media Gasolina 95</th>
+              <th className="p-3 text-right font-medium">Media Gasolina 95 E5</th>
               <th className="p-3 text-right font-medium">Media Diésel</th>
             </tr>
           </thead>

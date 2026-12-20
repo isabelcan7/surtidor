@@ -14,7 +14,8 @@ import { BASE_PATH } from "@/lib/utils";
 type Props = {
   station: Station;
   fuels: FuelStats[];
-  selectedFuelId: string;
+  choiceId: string;
+  selectedFuelId: string | undefined;
   sourceLabel: string;
   sourceDate: string;
   unchangedDays: number | undefined;
@@ -46,6 +47,7 @@ function useCopied() {
 export function StationDetail({
   station: s,
   fuels,
+  choiceId,
   selectedFuelId,
   sourceLabel,
   sourceDate,
@@ -66,7 +68,7 @@ export function StationDetail({
   const historyFuel = offered.find((f) => f.id === selectedFuelId) ?? offered[0];
 
   const share = async () => {
-    const url = `${location.origin}${BASE_PATH}/?e=${s.id}&f=${selectedFuelId}`;
+    const url = `${location.origin}${BASE_PATH}/?e=${s.id}&f=${choiceId}`;
     if (navigator.share) {
       try {
         await navigator.share({ title: `${s.brand} · ${titleCase(s.municipality)}`, url });
@@ -200,7 +202,7 @@ export function StationDetail({
             );
           })}
         </ul>
-        {s.prices[selectedFuelId] === undefined && (
+        {selectedFuelId === undefined && (
           <p className="mt-2 text-xs text-muted-foreground">
             Esta estación no publica precio para el carburante seleccionado.
           </p>

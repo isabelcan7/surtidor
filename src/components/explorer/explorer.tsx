@@ -4,7 +4,7 @@ import { GitCompareArrows, List, LocateFixed, Map as MapIcon, RefreshCw, Sliders
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { COMMON_FUEL_IDS, DEFAULT_FUEL_ID, type FuelStats } from "@/lib/fuels";
+import { cheapestFuelId, DEFAULT_FUEL_ID, findChoice, groupFuels } from "@/lib/fuels";
 import { formatPrice, formatSourceDate } from "@/lib/format";
 import { brandIndexOf } from "@/lib/brands";
 import { boundsOf, type Bounds } from "@/lib/geo";
@@ -104,12 +104,23 @@ export function Explorer() {
   const stations = useMemo(() => data?.stations ?? [], [data]);
   const byId = useMemo(() => new Map(stations.map((s) => [s.id, s])), [stations]);
   const favoriteSet = useMemo(() => new Set(favorites.ids), [favorites.ids]);
-  const fuel: FuelStats | undefined = data?.fuels.find((f) => f.id === fuelId) ?? data?.fuels[0];
+  const fuelGroups = useMemo(() => groupFuels(data?.fuels ?? []), [data]);
+  const fuel = useMemo(
+    () => findChoice(fuelGroups, fuelId) ?? findChoice(fuelGroups, DEFAULT_FUEL_ID),
+    [fuelGroups, fuelId],
+  );
+  const fuelNotes = useMemo(
+    () =>
+      Object.fromEntries(
+        (data?.fuels ?? []).filter((f) => fuel?.fuelIds.slice(1).includes(f.id)).map((f) => [f.id, f.label]),
+      ),
+    [data, fuel],
+  );
   const origin = useMemo(() => (place ? { lat: place.lat, lon: place.lon } : null), [place]);
 
   const unchanged = useMemo(() => data?.unchanged ?? {}, [data]);
   const rows = useMemo(
-    () => (fuel ? selectRows(stations, fuel.id, filters, { origin, favorites: favoriteSet, unchanged, discounts, now })
+    () => (fuel ? selectRows(stations, fuel.fuelIds, filters, { origin, favorites: favoriteSet, unchanged, discounts, now })
         : []),
     [stations, fuel, filters, origin, favoriteSet, unchanged, discounts, now],
   );
@@ -264,7 +275,8 @@ export function Explorer() {
         <StationDetail
           station={selected}
           fuels={data.fuels}
-          selectedFuelId={fuel.id}
+          choiceId={fuel.id}
+          selectedFuelId={cheapestFuelId(selected.prices, fuel.fuelIds)}
           sourceLabel={formatSourceDate(data.status.sourceDate, data.status.source)}
           sourceDate={data.status.sourceDate}
           unchangedDays={data.unchanged[selected.id]}
@@ -312,6 +324,7 @@ export function Explorer() {
             rows={sortedRows}
             tiers={tiers}
             unit={unit}
+            fuelNotes={fuelNotes}
             selectedId={selectedId}
             favorites={favoriteSet}
             unchanged={unchanged}
@@ -341,7 +354,7 @@ export function Explorer() {
       onChange={(e) => setFuelId(e.target.value)}
       className="h-10 rounded-xl border bg-background px-3 text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/40"
     >
-      <FuelOptions fuels={data.fuels} />
+      <FuelOptions groups={fuelGroups} withAll />
     </select>
   );
 
@@ -365,7 +378,7 @@ export function Explorer() {
       onOpenChange={setCompareOpen}
       stations={compareStations}
       fuels={data.fuels}
-      selectedFuelId={fuel.id}
+      selectedFuelId={fuel.fuelIds[0]}
       onRemove={compare.toggle}
       onClear={compare.clear}
     />
@@ -381,8 +394,8 @@ export function Explorer() {
   );
 
   if (desktop === false) {
-    const mainFuels = data?.fuels.filter((f) => COMMON_FUEL_IDS.includes(f.id)) ?? [];
-    const otherFuels = data?.fuels.filter((f) => !COMMON_FUEL_IDS.includes(f.id)) ?? [];
+    const families = fuelGroups.flatMap((g) => g.all ?? []);
+    const specificId = families.some((f) => f.id === fuel?.id) ? "" : fuel?.id;
     return (
       <div className="relative h-dvh overflow-hidden">
         {map}
@@ -395,7 +408,7 @@ export function Explorer() {
           </div>
           {data && fuel && (
             <div className="pointer-events-auto -mx-3 flex gap-1.5 overflow-x-auto px-3 pb-1 [scrollbar-width:none]">
-              {mainFuels.map((f) => (
+              {families.map((f) => (
                 <button
                   key={f.id}
                   type="button"
@@ -406,17 +419,15 @@ export function Explorer() {
                   {f.label}
                 </button>
               ))}
-              {otherFuels.length > 0 && (
-                <select
-                  aria-label="Más carburantes"
-                  value={otherFuels.some((f) => f.id === fuel.id) ? fuel.id : ""}
-                  onChange={(e) => e.target.value && setFuelId(e.target.value)}
-                  className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium shadow-xs ${otherFuels.some((f) => f.id === fuel.id) ? "border-foreground bg-foreground text-background" : "bg-background"}`}
-                >
-                  <option value="">Más…</option>
-                  <FuelOptions fuels={otherFuels} />
-                </select>
-              )}
+              <select
+                aria-label="Elegir un tipo concreto"
+                value={specificId}
+                onChange={(e) => e.target.value && setFuelId(e.target.value)}
+                className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium shadow-xs ${specificId ? "border-foreground bg-foreground text-background" : "bg-background"}`}
+              >
+                <option value="">Más tipos…</option>
+                <FuelOptions groups={fuelGroups} />
+              </select>
             </div>
           )}
         </div>

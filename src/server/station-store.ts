@@ -1,5 +1,6 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import { KNOWN_FUELS } from "@/lib/fuels";
 import { normalize, InvalidSourceError, type RawResponse, type Snapshot } from "@/lib/normalize";
 
 export type DataSource = "official" | "daily";
@@ -172,7 +173,9 @@ export function createStationStore(
   async function readDisk(): Promise<Entry | null> {
     if (!config.snapshotPath) return null;
     try {
-      return JSON.parse(await fs.readFile(config.snapshotPath, "utf8")) as Entry;
+      const entry = JSON.parse(await fs.readFile(config.snapshotPath, "utf8")) as Entry;
+      const fuels = entry.snapshot.fuels.map((f) => ({ ...f, ...KNOWN_FUELS.find((k) => k.id === f.id) }));
+      return { ...entry, snapshot: { ...entry.snapshot, fuels } };
     } catch {
       return null;
     }

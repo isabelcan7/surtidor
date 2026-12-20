@@ -15,15 +15,15 @@ export type FuelStats = FuelDef & {
 };
 
 export const KNOWN_FUELS: FuelDef[] = [
-  { id: "g95e5", field: "Precio Gasolina 95 E5", label: "Gasolina 95", unit: "€/l" },
-  { id: "g95e5p", field: "Precio Gasolina 95 E5 Premium", label: "Gasolina 95 Premium", unit: "€/l" },
+  { id: "g95e5", field: "Precio Gasolina 95 E5", label: "Gasolina 95 E5", unit: "€/l" },
+  { id: "g95e5p", field: "Precio Gasolina 95 E5 Premium", label: "Gasolina 95 E5 Premium", unit: "€/l" },
   { id: "g95e10", field: "Precio Gasolina 95 E10", label: "Gasolina 95 E10", unit: "€/l" },
   { id: "g95e25", field: "Precio Gasolina 95 E25", label: "Gasolina 95 E25", unit: "€/l" },
   { id: "g95e85", field: "Precio Gasolina 95 E85", label: "Gasolina 95 E85", unit: "€/l" },
-  { id: "g98e5", field: "Precio Gasolina 98 E5", label: "Gasolina 98", unit: "€/l" },
+  { id: "g98e5", field: "Precio Gasolina 98 E5", label: "Gasolina 98 E5", unit: "€/l" },
   { id: "g98e10", field: "Precio Gasolina 98 E10", label: "Gasolina 98 E10", unit: "€/l" },
   { id: "grenov", field: "Precio Gasolina Renovable", label: "Gasolina renovable", unit: "€/l" },
-  { id: "goa", field: "Precio Gasoleo A", label: "Diésel", unit: "€/l" },
+  { id: "goa", field: "Precio Gasoleo A", label: "Diésel (gasóleo A)", unit: "€/l" },
   { id: "goap", field: "Precio Gasoleo Premium", label: "Diésel Premium", unit: "€/l" },
   { id: "gob", field: "Precio Gasoleo B", label: "Gasóleo B (agrícola)", unit: "€/l" },
   { id: "hvo", field: "Precio Diésel Renovable", label: "Diésel renovable", unit: "€/l" },
@@ -38,24 +38,57 @@ export const KNOWN_FUELS: FuelDef[] = [
   { id: "adblue", field: "Precio Adblue", label: "AdBlue", unit: "€/l" },
 ];
 
-export const DEFAULT_FUEL_ID = "g95e5";
+export type FuelChoice = Pick<FuelStats, "id" | "label" | "unit" | "min" | "max"> & { fuelIds: string[] };
 
-export const COMMON_FUEL_IDS = ["g95e5", "g98e5", "goa"];
+export type FuelGroup = { label: string; fuels: FuelStats[]; all?: FuelChoice; allLabel?: string };
 
-const FUEL_GROUPS = [
-  { label: "Los más habituales", ids: COMMON_FUEL_IDS },
-  { label: "Premium (con aditivos)", ids: ["g95e5p", "goap"] },
-  { label: "Otras gasolinas", ids: ["g95e10", "g95e25", "g95e85", "g98e10", "grenov", "bie"] },
-  { label: "Otros diésel", ids: ["hvo", "bio", "gob"] },
-  { label: "Gas e hidrógeno", ids: ["glp", "gnc", "gnl", "bgnc", "bgnl", "h2"] },
+const FUEL_FAMILIES = [
+  { id: "g95", label: "Gasolina 95", allLabel: "Gasolina 95 (todas)", fuelIds: ["g95e5", "g95e10", "g95e5p"] },
+  { id: "g98", label: "Gasolina 98", allLabel: "Gasolina 98 (todas)", fuelIds: ["g98e5", "g98e10"] },
+  { id: "diesel", label: "Diésel", allLabel: "Diésel (todos)", fuelIds: ["goa", "goap"] },
 ];
 
-export function groupFuels<T extends { id: string }>(fuels: T[]): { label: string; fuels: T[] }[] {
-  const grouped = new Set(FUEL_GROUPS.flatMap((g) => g.ids));
+const GAS_IDS = ["glp", "gnc", "gnl", "bgnc", "bgnl"];
+
+export const DEFAULT_FUEL_ID = "g95";
+
+export function groupFuels(fuels: FuelStats[]): FuelGroup[] {
+  const pick = (ids: string[]) => ids.flatMap((id) => fuels.find((f) => f.id === id) ?? []);
+  const grouped = new Set([...FUEL_FAMILIES.flatMap((f) => f.fuelIds), ...GAS_IDS]);
+  const families = FUEL_FAMILIES.map(({ id, label, allLabel, fuelIds }) => {
+    const members = pick(fuelIds);
+    return {
+      label,
+      fuels: members,
+      allLabel,
+      all: {
+        id,
+        label,
+        unit: "€/l" as const,
+        min: Math.min(...members.map((f) => f.min)),
+        max: Math.max(...members.map((f) => f.max)),
+        fuelIds: members.map((f) => f.id),
+      },
+    };
+  });
   return [
-    ...FUEL_GROUPS.map((g) => ({ label: g.label, fuels: fuels.filter((f) => g.ids.includes(f.id)) })),
-    { label: "Otros productos", fuels: fuels.filter((f) => !grouped.has(f.id)) },
+    ...families,
+    { label: "Gas", fuels: pick(GAS_IDS) },
+    { label: "Otros", fuels: fuels.filter((f) => !grouped.has(f.id)) },
   ].filter((g) => g.fuels.length > 0);
+}
+
+export function findChoice(groups: FuelGroup[], id: string): FuelChoice | undefined {
+  const family = groups.find((g) => g.all?.id === id)?.all;
+  if (family) return family;
+  const fuel = groups.flatMap((g) => g.fuels).find((f) => f.id === id);
+  return fuel ? { ...fuel, fuelIds: [fuel.id] } : undefined;
+}
+
+export function cheapestFuelId(prices: Record<string, number>, fuelIds: string[]): string | undefined {
+  return fuelIds
+    .filter((id) => prices[id] !== undefined)
+    .reduce<string | undefined>((best, id) => (best === undefined || prices[id] < prices[best] ? id : best), undefined);
 }
 
 const PRICE_PREFIX = "Precio ";
