@@ -10,7 +10,7 @@ No necesita servidor, base de datos ni APIs de pago.
 
 - **Mapa y lista sincronizados**, con el precio en cada marcador y colores según lo barata que es cada gasolinera en la
   zona visible.
-- **Todos los carburantes** que publica el Ministerio.
+- **Todos los carburantes** que publica el Ministerio, agrupados por tipo, y una vista general sin elegir ninguno.
 - **Búsqueda** por localidad, código postal, dirección o nombre de gasolinera.
 - **Filtros** por provincia, cadena, precio, distancia, abiertas ahora y favoritas.
 - **Ficha de cada gasolinera**: precios comparados con la mediana nacional, horario, cómo llegar, evolución de los

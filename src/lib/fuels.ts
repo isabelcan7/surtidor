@@ -38,7 +38,7 @@ export const KNOWN_FUELS: FuelDef[] = [
   { id: "adblue", field: "Precio Adblue", label: "AdBlue", unit: "€/l" },
 ];
 
-export type FuelChoice = Pick<FuelStats, "id" | "label" | "unit" | "min" | "max"> & { fuelIds: string[] };
+export type FuelChoice = Pick<FuelStats, "id" | "label" | "unit" | "min" | "max"> & { fuelIds: string[]; average?: boolean };
 
 export type FuelGroup = { label: string; fuels: FuelStats[]; all?: FuelChoice; allLabel?: string };
 
@@ -55,7 +55,33 @@ const FUEL_GROUPS: { label: string; fuelIds: string[]; all?: { id: string; label
   { label: "Gas", fuelIds: ["glp", "gnc", "gnl", "bgnc", "bgnl"] },
 ];
 
-export const DEFAULT_FUEL_ID = "g95";
+export const DEFAULT_FUEL_ID = "general";
+
+const GENERAL_FUEL_IDS = ["g95e5", "goa"];
+
+const round3 = (value: number) => Math.round(value * 1000) / 1000;
+const mean = (values: number[]) => round3(values.reduce((sum, v) => sum + v, 0) / values.length);
+
+function generalGroup(fuels: FuelStats[]): FuelGroup[] {
+  const members = fuels.filter((f) => GENERAL_FUEL_IDS.includes(f.id));
+  if (members.length < GENERAL_FUEL_IDS.length) return [];
+  return [
+    {
+      label: "Sin elegir carburante",
+      fuels: [],
+      allLabel: "General (95 y diésel)",
+      all: {
+        id: DEFAULT_FUEL_ID,
+        label: "General",
+        unit: "€/l",
+        min: mean(members.map((f) => f.min)),
+        max: mean(members.map((f) => f.max)),
+        fuelIds: GENERAL_FUEL_IDS,
+        average: true,
+      },
+    },
+  ];
+}
 
 export function groupFuels(fuels: FuelStats[]): FuelGroup[] {
   const grouped = new Set(FUEL_GROUPS.flatMap((g) => g.fuelIds));
@@ -76,7 +102,8 @@ export function groupFuels(fuels: FuelStats[]): FuelGroup[] {
       },
     };
   });
-  return [...groups, { label: "Otros", fuels: fuels.filter((f) => !grouped.has(f.id)) }].filter((g) => g.fuels.length > 0);
+  const others = { label: "Otros", fuels: fuels.filter((f) => !grouped.has(f.id)) };
+  return [...generalGroup(fuels), ...[...groups, others].filter((g) => g.fuels.length > 0)];
 }
 
 export function findChoice(groups: FuelGroup[], id: string): FuelChoice | undefined {
@@ -86,10 +113,24 @@ export function findChoice(groups: FuelGroup[], id: string): FuelChoice | undefi
   return fuel ? { ...fuel, fuelIds: [fuel.id] } : undefined;
 }
 
-export function cheapestFuelId(prices: Record<string, number>, fuelIds: string[]): string | undefined {
+function cheapestFuelId(prices: Record<string, number>, fuelIds: string[]): string | undefined {
   return fuelIds
     .filter((id) => prices[id] !== undefined)
     .reduce<string | undefined>((best, id) => (best === undefined || prices[id] < prices[best] ? id : best), undefined);
+}
+
+export type ChoicePrice = { price: number; fuelId: string | null };
+
+export function choicePrice(
+  prices: Record<string, number>,
+  { fuelIds, average }: Pick<FuelChoice, "fuelIds" | "average">,
+): ChoicePrice | undefined {
+  if (average) {
+    if (fuelIds.some((id) => prices[id] === undefined)) return undefined;
+    return { price: mean(fuelIds.map((id) => prices[id])), fuelId: null };
+  }
+  const fuelId = cheapestFuelId(prices, fuelIds);
+  return fuelId === undefined ? undefined : { price: prices[fuelId], fuelId };
 }
 
 const PRICE_PREFIX = "Precio ";

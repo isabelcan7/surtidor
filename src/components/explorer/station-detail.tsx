@@ -15,7 +15,7 @@ type Props = {
   station: Station;
   fuels: FuelStats[];
   choiceId: string;
-  selectedFuelId: string | undefined;
+  selectedFuelId: string | null | undefined;
   sourceLabel: string;
   sourceDate: string;
   unchangedDays: number | undefined;

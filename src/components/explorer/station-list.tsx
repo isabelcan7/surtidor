@@ -13,7 +13,7 @@ type Props = {
   rows: Row[];
   tiers: Tiers | null;
   unit: string;
-  fuelNotes: Record<string, string>;
+  noteOf: (row: Row) => string | undefined;
   selectedId: string | null;
   favorites: ReadonlySet<string>;
   unchanged: Record<string, number>;
@@ -27,7 +27,7 @@ export function StationList({
   rows,
   tiers,
   unit,
-  fuelNotes,
+  noteOf,
   selectedId,
   favorites,
   unchanged,
@@ -61,7 +61,7 @@ export function StationList({
           row={r}
           tiers={tiers}
           unit={unit}
-          fuelNote={fuelNotes[r.fuelId]}
+          fuelNote={noteOf(r)}
           cheapest={r.price === cheapest && unchanged[r.station.id] === undefined}
           selected={r.station.id === selectedId}
           favorite={favorites.has(r.station.id)}
@@ -145,7 +145,7 @@ const StationRow = memo(function StationRow({
             {cheapest && (
               <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-medium text-emerald-700">Más barata</span>
             )}
-            {fuelNote && <span className="font-medium">{fuelNote}</span>}
+            {fuelNote && <span className="font-medium tabular-nums">{fuelNote}</span>}
             {status === "open" && <span className="font-medium text-emerald-700">Abierta</span>}
             {status === "closed" && <span className="text-muted-foreground">Cerrada</span>}
             {distance && <span className="text-muted-foreground">{distance}</span>}

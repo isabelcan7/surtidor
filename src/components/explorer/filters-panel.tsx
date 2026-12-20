@@ -7,7 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Slider } from "@/components/ui/slider";
 import { brandIndexOf } from "@/lib/brands";
-import type { FuelChoice } from "@/lib/fuels";
+import { choicePrice, type FuelChoice } from "@/lib/fuels";
 import { formatPrice, titleCase } from "@/lib/format";
 import type { Station } from "@/lib/normalize";
 import { EMPTY_FILTERS, validDiscount, validTripValue, type Discount, type Filters, type Trip } from "@/lib/query";
@@ -70,7 +70,7 @@ export function FiltersPanel({
     const { keyOf, labelOf } = brandIndexOf(stations);
     const counts = new Map<string, number>();
     for (const s of stations) {
-      if (fuel.fuelIds.every((id) => s.prices[id] === undefined)) continue;
+      if (!choicePrice(s.prices, fuel)) continue;
       if (filters.provinceId && s.provinceId !== filters.provinceId) continue;
       const key = keyOf(s.brand);
       counts.set(key, (counts.get(key) ?? 0) + 1);
@@ -78,7 +78,7 @@ export function FiltersPanel({
     return [...counts]
       .map(([key, count]) => [key, labelOf(key), count] as const)
       .sort((a, b) => b[2] - a[2]);
-  }, [stations, fuel.fuelIds, filters.provinceId]);
+  }, [stations, fuel, filters.provinceId]);
 
   const allBrands = useMemo(() => {
     const { keyOf, labelOf } = brandIndexOf(stations);

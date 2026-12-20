@@ -1,5 +1,5 @@
 import { brandIndexOf } from "./brands";
-import { cheapestFuelId } from "./fuels";
+import { choicePrice, type FuelChoice } from "./fuels";
 import { distanceKm, inBounds, type Bounds, type LngLat } from "./geo";
 import type { Station } from "./normalize";
 import { openStatus } from "./schedule";
@@ -38,7 +38,7 @@ export type QueryContext = {
 
 export type Row = {
   station: Station;
-  fuelId: string;
+  fuelId: string | null;
   price: number;
   listPrice: number;
   distanceKm: number | null;
@@ -74,15 +74,20 @@ export function applyDiscount(price: number, d: Discount | undefined): number {
 export type Tier = "low" | "mid" | "high";
 export type Tiers = { low: number; high: number };
 
-export function selectRows(stations: Station[], fuelIds: string[], f: Filters, ctx: QueryContext): Row[] {
+export function selectRows(
+  stations: Station[],
+  choice: Pick<FuelChoice, "fuelIds" | "average">,
+  f: Filters,
+  ctx: QueryContext,
+): Row[] {
   const brands = new Set(f.brands);
   const discounts = new Map(ctx.discounts.map((d) => [d.brand, d]));
   const brandKey = brands.size || discounts.size ? brandIndexOf(stations).keyOf : null;
   const rows: Row[] = [];
   for (const s of stations) {
-    const fuelId = cheapestFuelId(s.prices, fuelIds);
-    if (fuelId === undefined) continue;
-    const listPrice = s.prices[fuelId];
+    const sold = choicePrice(s.prices, choice);
+    if (!sold) continue;
+    const { fuelId, price: listPrice } = sold;
     const key = brandKey?.(s.brand);
     const price = key ? applyDiscount(listPrice, discounts.get(key)) : listPrice;
     if (f.priceMin !== null && price < f.priceMin) continue;

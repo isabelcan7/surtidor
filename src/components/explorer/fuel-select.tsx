@@ -48,7 +48,7 @@ export function FuelSelect({
           <Select.Popup className="max-h-(--available-height) w-[46rem] max-w-(--available-width) overflow-y-auto rounded-xl border bg-popover p-3 text-popover-foreground shadow-lg outline-none data-open:animate-in data-open:fade-in-0">
             <Select.List className="columns-3 gap-3 outline-none">
               {groups.map((g) => (
-                <Select.Group key={g.label} className="break-inside-avoid pb-3">
+                <Select.Group key={g.label} className={`break-inside-avoid pb-3 ${g.fuels.length ? "" : "[column-span:all]"}`}>
                   <Select.GroupLabel className="px-2 py-1 text-xs font-medium text-muted-foreground">
                     {g.label}
                   </Select.GroupLabel>

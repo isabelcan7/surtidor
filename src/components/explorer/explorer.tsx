@@ -4,7 +4,7 @@ import { GitCompareArrows, List, LocateFixed, Map as MapIcon, RefreshCw, Sliders
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { cheapestFuelId, DEFAULT_FUEL_ID, findChoice, groupFuels } from "@/lib/fuels";
+import { choicePrice, DEFAULT_FUEL_ID, findChoice, groupFuels } from "@/lib/fuels";
 import { formatPrice, formatSourceDate } from "@/lib/format";
 import { brandIndexOf } from "@/lib/brands";
 import { boundsOf, type Bounds } from "@/lib/geo";
@@ -20,6 +20,7 @@ import {
   withinBounds,
   type Discount,
   type Filters,
+  type Row,
   type SortKey,
   type Trip,
 } from "@/lib/query";
@@ -110,18 +111,18 @@ export function Explorer() {
     () => findChoice(fuelGroups, fuelId) ?? findChoice(fuelGroups, DEFAULT_FUEL_ID),
     [fuelGroups, fuelId],
   );
-  const fuelNotes = useMemo(
-    () =>
-      Object.fromEntries(
-        (data?.fuels ?? []).filter((f) => fuel?.fuelIds.slice(1).includes(f.id)).map((f) => [f.id, f.label]),
-      ),
+  const noteOf = useCallback(
+    ({ station, fuelId: priced }: Row) => {
+      if (fuel?.average) return `95: ${formatPrice(station.prices.g95e5)} · Diésel: ${formatPrice(station.prices.goa)}`;
+      return priced === fuel?.fuelIds[0] ? undefined : data?.fuels.find((f) => f.id === priced)?.label;
+    },
     [data, fuel],
   );
   const origin = useMemo(() => (place ? { lat: place.lat, lon: place.lon } : null), [place]);
 
   const unchanged = useMemo(() => data?.unchanged ?? {}, [data]);
   const rows = useMemo(
-    () => (fuel ? selectRows(stations, fuel.fuelIds, filters, { origin, favorites: favoriteSet, unchanged, discounts, now })
+    () => (fuel ? selectRows(stations, fuel, filters, { origin, favorites: favoriteSet, unchanged, discounts, now })
         : []),
     [stations, fuel, filters, origin, favoriteSet, unchanged, discounts, now],
   );
@@ -230,7 +231,7 @@ export function Explorer() {
 
   if (desktop === null) return <div className="h-dvh" />;
 
-  const unit = fuel?.unit ?? "€/l";
+  const unit = `${fuel?.unit ?? "€/l"}${fuel?.average ? " de media" : ""}`;
   const filterCount = activeFilterCount(filters);
   const sortDisabled = (key: SortKey) =>
     (key === "distance" && !origin) || (key === "savings" && !tripSavings);
@@ -245,7 +246,7 @@ export function Explorer() {
               <span className="font-normal text-muted-foreground">en el mapa</span>
             </p>
             <p className="text-xs text-muted-foreground tabular-nums">
-              Desde {formatPrice(summary.min)} · media {formatPrice(summary.avg)} {unit}
+              Desde {formatPrice(summary.min)} · media {formatPrice(summary.avg)} {fuel?.unit}
             </p>
             {tripSavings && <TripNote trip={trip} />}
           </>
@@ -277,7 +278,7 @@ export function Explorer() {
           station={selected}
           fuels={data.fuels}
           choiceId={fuel.id}
-          selectedFuelId={cheapestFuelId(selected.prices, fuel.fuelIds)}
+          selectedFuelId={fuel.average ? null : choicePrice(selected.prices, fuel)?.fuelId}
           sourceLabel={formatSourceDate(data.status.sourceDate, data.status.source)}
           sourceDate={data.status.sourceDate}
           unchangedDays={data.unchanged[selected.id]}
@@ -325,7 +326,7 @@ export function Explorer() {
             rows={sortedRows}
             tiers={tiers}
             unit={unit}
-            fuelNotes={fuelNotes}
+            noteOf={noteOf}
             selectedId={selectedId}
             favorites={favoriteSet}
             unchanged={unchanged}
@@ -336,7 +337,7 @@ export function Explorer() {
           />
         ) : (
           <EmptyState
-            fuelLabel={fuel.label}
+            fuelLabel={fuel.average ? "gasolina 95 y diésel" : fuel.label}
             filtered={filterCount > 0}
             onClear={() => {
               setFilters(EMPTY_FILTERS);
@@ -368,7 +369,7 @@ export function Explorer() {
       onOpenChange={setCompareOpen}
       stations={compareStations}
       fuels={data.fuels}
-      selectedFuelId={fuel.fuelIds[0]}
+      selectedFuelId={fuel.average ? fuel.id : fuel.fuelIds[0]}
       onRemove={compare.toggle}
       onClear={compare.clear}
     />
@@ -397,14 +398,14 @@ export function Explorer() {
             </Button>
           </div>
           {data && fuel && (
-            <div className="pointer-events-auto -mx-3 flex gap-1.5 overflow-x-auto px-3 pb-1 [scrollbar-width:none]">
+            <div className="pointer-events-auto -mx-3 flex gap-1 overflow-x-auto px-3 pb-1 [scrollbar-width:none]">
               {families.map((f) => (
                 <button
                   key={f.id}
                   type="button"
                   onClick={() => setFuelId(f.id)}
                   aria-pressed={f.id === fuel.id}
-                  className="shrink-0 rounded-full border bg-background px-3 py-1.5 text-xs font-medium shadow-xs aria-pressed:border-foreground aria-pressed:bg-foreground aria-pressed:text-background"
+                  className="shrink-0 rounded-full border bg-background px-2.5 py-1.5 text-xs font-medium shadow-xs aria-pressed:border-foreground aria-pressed:bg-foreground aria-pressed:text-background"
                 >
                   {f.label}
                 </button>

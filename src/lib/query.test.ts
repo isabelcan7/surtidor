@@ -33,31 +33,41 @@ describe("distanceKm", () => {
 
 describe("selectRows", () => {
   it("only includes stations that sell the selected fuel", () => {
-    const rows = selectRows(stations, ["g95e5"], EMPTY_FILTERS, ctx);
+    const rows = selectRows(stations, { fuelIds: ["g95e5"] }, EMPTY_FILTERS, ctx);
     expect(rows.map((r) => r.station.id)).not.toContain("14377");
     expect(rows.map((r) => r.station.id)).not.toContain("14612");
     expect(rows.every((r) => r.price === r.station.prices.g95e5)).toBe(true);
   });
 
   it("returns nothing for a fuel nobody sells", () => {
-    expect(selectRows(stations, ["bie"], EMPTY_FILTERS, ctx)).toEqual([]);
+    expect(selectRows(stations, { fuelIds: ["bie"] }, EMPTY_FILTERS, ctx)).toEqual([]);
+  });
+
+  it("averages the fuels in general mode and skips stations that do not sell all of them", () => {
+    const fuelIds = ["g95e5", "goa"];
+    const rows = selectRows(stations, { fuelIds, average: true }, EMPTY_FILTERS, ctx);
+    expect(rows).toHaveLength(stations.filter((s) => fuelIds.every((id) => s.prices[id] !== undefined)).length);
+    for (const r of rows) {
+      expect(r.price).toBeCloseTo((r.station.prices.g95e5 + r.station.prices.goa) / 2, 2);
+      expect(r.fuelId).toBeNull();
+    }
   });
 
   it("uses the cheapest fuel of the family at each station", () => {
     const family = ["goa", "goap"];
-    const rows = selectRows(stations, family, EMPTY_FILTERS, ctx);
+    const rows = selectRows(stations, { fuelIds: family }, EMPTY_FILTERS, ctx);
     expect(rows.length).toBeGreaterThan(0);
     for (const r of rows) {
       const sold = family.map((id) => r.station.prices[id]).filter((p) => p !== undefined);
       expect(r.price).toBe(Math.min(...sold));
-      expect(r.station.prices[r.fuelId]).toBe(r.price);
+      expect(r.station.prices[r.fuelId!]).toBe(r.price);
     }
   });
 
   it("filters by brand, province and price range", () => {
     const rows = selectRows(
       stations,
-      ["g95e5"],
+      { fuelIds: ["g95e5"] },
       { ...EMPTY_FILTERS, brands: ["REPSOL"], provinceId: "28", priceMax: 1.6 },
       ctx,
     );
@@ -65,34 +75,34 @@ describe("selectRows", () => {
   });
 
   it("filters by radius from the origin and computes distance", () => {
-    const rows = selectRows(stations, ["g95e5"], { ...EMPTY_FILTERS, radiusKm: 5 }, { ...ctx, origin: puertaDelSol });
+    const rows = selectRows(stations, { fuelIds: ["g95e5"] }, { ...EMPTY_FILTERS, radiusKm: 5 }, { ...ctx, origin: puertaDelSol });
     expect(rows.map((r) => r.station.id).sort()).toEqual(["10943", "3213", "3217", "4520"]);
     expect(rows.every((r) => r.distanceKm !== null && r.distanceKm <= 5)).toBe(true);
   });
 
   it("keeps stations without valid coordinates when no radius is set, with unknown distance", () => {
-    const rows = selectRows(stations, ["g95e5"], EMPTY_FILTERS, { ...ctx, origin: puertaDelSol });
+    const rows = selectRows(stations, { fuelIds: ["g95e5"] }, EMPTY_FILTERS, { ...ctx, origin: puertaDelSol });
     expect(rows.find((r) => r.station.id === "11988")?.distanceKm).toBeNull();
   });
 
   it("filters favorites and open stations", () => {
-    const favorites = selectRows(stations, ["g95e5"], { ...EMPTY_FILTERS, favoritesOnly: true }, {
+    const favorites = selectRows(stations, { fuelIds: ["g95e5"] }, { ...EMPTY_FILTERS, favoritesOnly: true }, {
       ...ctx,
       favorites: new Set(["3213"]),
     });
     expect(favorites.map((r) => r.station.id)).toEqual(["3213"]);
 
     const night = { ...ctx, now: new Date("2026-12-16T23:30:00Z") };
-    const open = selectRows(stations, ["g95e5"], { ...EMPTY_FILTERS, openNow: true, provinceId: "28" }, night);
+    const open = selectRows(stations, { fuelIds: ["g95e5"] }, { ...EMPTY_FILTERS, openNow: true, provinceId: "28" }, night);
     expect(open.map((r) => r.station.id).sort()).toEqual(["3213", "3217"]);
   });
 });
 
 describe("hideUnchanged", () => {
   it("leaves out stations whose prices have not changed in a week", () => {
-    const all = selectRows(stations, ["g95e5"], EMPTY_FILTERS, ctx);
+    const all = selectRows(stations, { fuelIds: ["g95e5"] }, EMPTY_FILTERS, ctx);
     const unchanged = { [all[0].station.id]: 9 };
-    const rows = selectRows(stations, ["g95e5"], { ...EMPTY_FILTERS, hideUnchanged: true }, { ...ctx, unchanged });
+    const rows = selectRows(stations, { fuelIds: ["g95e5"] }, { ...EMPTY_FILTERS, hideUnchanged: true }, { ...ctx, unchanged });
     expect(rows).toHaveLength(all.length - 1);
     expect(rows.some((r) => r.station.id === all[0].station.id)).toBe(false);
   });
@@ -100,14 +110,14 @@ describe("hideUnchanged", () => {
 
 describe("withinBounds", () => {
   it("keeps rows inside the map view and drops rows without coordinates", () => {
-    const rows = selectRows(stations, ["g95e5"], EMPTY_FILTERS, ctx);
+    const rows = selectRows(stations, { fuelIds: ["g95e5"] }, EMPTY_FILTERS, ctx);
     const madrid = withinBounds(rows, { west: -3.8, south: 40.35, east: -3.6, north: 40.45 });
     expect(madrid.map((r) => r.station.id).sort()).toEqual(["10943", "3213", "3217", "4520"]);
   });
 });
 
 describe("sortRows", () => {
-  const rows = selectRows(stations, ["g95e5"], { ...EMPTY_FILTERS, provinceId: "28" }, { ...ctx, origin: puertaDelSol });
+  const rows = selectRows(stations, { fuelIds: ["g95e5"] }, { ...EMPTY_FILTERS, provinceId: "28" }, { ...ctx, origin: puertaDelSol });
 
   it("sorts by price ascending and descending", () => {
     expect(sortRows(rows, "price-asc").map((r) => r.price)).toEqual([1.559, 1.559, 1.579, 1.629, 1.649]);
@@ -161,7 +171,7 @@ describe("savings and summary", () => {
   });
 
   it("summarizes count, minimum and average", () => {
-    const rows = selectRows(stations, ["g95e5"], { ...EMPTY_FILTERS, provinceId: "28" }, ctx);
+    const rows = selectRows(stations, { fuelIds: ["g95e5"] }, { ...EMPTY_FILTERS, provinceId: "28" }, ctx);
     expect(summarize(rows)).toEqual({ count: 5, min: 1.559, avg: expect.closeTo(1.595, 3) });
     expect(summarize([])).toBeNull();
   });
@@ -220,7 +230,7 @@ describe("discounts", () => {
   });
 
   it("applies the discount to every station of the chain and keeps the list price", () => {
-    const rows = selectRows(stations, ["g95e5"], { ...EMPTY_FILTERS, provinceId: "28" }, {
+    const rows = selectRows(stations, { fuelIds: ["g95e5"] }, { ...EMPTY_FILTERS, provinceId: "28" }, {
       ...ctx,
       discounts: [{ brand: "REPSOL", amount: 10, unit: "cts" }],
     });

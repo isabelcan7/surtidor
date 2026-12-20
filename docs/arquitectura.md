@@ -102,6 +102,10 @@ del Ministerio, no la de la descarga.
 
 ## Cálculos en el navegador
 
+**«General» en el selector.** Es la opción inicial, para comparar gasolineras sin elegir carburante. Ordena por la media de los
+precios de la gasolina 95 E5 y el gasóleo A, y la lista muestra los dos. Las estaciones que no venden ambos (un 5 %) no
+aparecen, porque su media no sería comparable.
+
 **«Todas» en el selector.** «Gasolina 95 (todas)», «Gasolina 98 (todas)» y «Diésel (todos)» incluyen todos los tipos de su
 grupo. De cada estación se usa el precio más barato de los que vende. El biodiésel y el gasóleo B van en un grupo aparte, sin
 «todos»: suelen ser más baratos, pero no sirven para cualquier coche.
