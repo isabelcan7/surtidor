@@ -3,7 +3,10 @@ import sample from "./__fixtures__/estaciones-terrestres.real-sample.json";
 import { distanceKm } from "./geo";
 import { normalize, type RawResponse } from "./normalize";
 import {
+  DEFAULT_TRIP,
   EMPTY_FILTERS,
+  netSavings,
+  parseTrip,
   priceTiers,
   savings,
   selectRows,
@@ -12,10 +15,11 @@ import {
   tierOf,
   withinBounds,
   type QueryContext,
+  type Row,
 } from "./query";
 
 const { stations } = normalize(sample as RawResponse);
-const ctx: QueryContext = { origin: null, favorites: new Set(), now: new Date("2026-12-16T12:00:00Z") };
+const ctx: QueryContext = { origin: null, favorites: new Set(), unchanged: {}, now: new Date("2026-12-16T12:00:00Z") };
 const puertaDelSol = { lat: 40.4169, lon: -3.7035 };
 
 describe("distanceKm", () => {
@@ -68,6 +72,16 @@ describe("selectRows", () => {
     const night = { ...ctx, now: new Date("2026-12-16T23:30:00Z") };
     const open = selectRows(stations, "g95e5", { ...EMPTY_FILTERS, openNow: true, provinceId: "28" }, night);
     expect(open.map((r) => r.station.id).sort()).toEqual(["3213", "3217"]);
+  });
+});
+
+describe("hideUnchanged", () => {
+  it("leaves out stations whose prices have not changed in a week", () => {
+    const all = selectRows(stations, "g95e5", EMPTY_FILTERS, ctx);
+    const unchanged = { [all[0].station.id]: 9 };
+    const rows = selectRows(stations, "g95e5", { ...EMPTY_FILTERS, hideUnchanged: true }, { ...ctx, unchanged });
+    expect(rows).toHaveLength(all.length - 1);
+    expect(rows.some((r) => r.station.id === all[0].station.id)).toBe(false);
   });
 });
 
@@ -137,5 +151,44 @@ describe("savings and summary", () => {
     const rows = selectRows(stations, "g95e5", { ...EMPTY_FILTERS, provinceId: "28" }, ctx);
     expect(summarize(rows)).toEqual({ count: 5, min: 1.559, avg: expect.closeTo(1.595, 3) });
     expect(summarize([])).toBeNull();
+  });
+});
+
+describe("netSavings", () => {
+  const row = (i: number, price: number, distanceKm: number | null): Row => ({ station: stations[i], price, distanceKm });
+  const rows = [row(0, 1.6, 1), row(1, 1.5, 4), row(2, 1.55, 20), row(3, 1.4, null)];
+
+  it("compares each station with the nearest one, subtracting the fuel spent on the extra round trip", () => {
+    const result = netSavings(rows, DEFAULT_TRIP)!;
+    expect(result.referenceId).toBe(stations[0].id);
+    expect(Object.fromEntries(result.net)).toEqual({
+      [stations[0].id]: 0,
+      [stations[1].id]: 3.46,
+      [stations[2].id]: -1.53,
+    });
+  });
+
+  it("sorts by the largest net saving", () => {
+    const { net } = netSavings(rows, DEFAULT_TRIP)!;
+    expect(sortRows(rows, "savings", net).map((r) => r.station.id)).toEqual(
+      [1, 0, 2, 3].map((i) => stations[i].id),
+    );
+  });
+
+  it("uses the nearest station whose prices are up to date as the reference", () => {
+    expect(netSavings(rows, DEFAULT_TRIP, { [stations[0].id]: 12 })!.referenceId).toBe(stations[1].id);
+  });
+
+  it("needs at least one station with a distance", () => {
+    expect(netSavings([row(0, 1.6, null)], DEFAULT_TRIP)).toBeNull();
+  });
+});
+
+describe("parseTrip", () => {
+  it("reads stored values and falls back to the defaults for invalid ones", () => {
+    expect(parseTrip(JSON.stringify({ amount: 55, consumption: 7.5 }))).toEqual({ amount: 55, consumption: 7.5 });
+    expect(parseTrip(JSON.stringify({ amount: 0, consumption: "x" }))).toEqual(DEFAULT_TRIP);
+    expect(parseTrip("{roto")).toEqual(DEFAULT_TRIP);
+    expect(parseTrip(null)).toEqual(DEFAULT_TRIP);
   });
 });

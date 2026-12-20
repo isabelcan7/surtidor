@@ -1,5 +1,7 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import { promisify } from "node:util";
+import { gunzip as gunzipCb, gzip as gzipCb } from "node:zlib";
 import { type HistoryPoint, UNCHANGED_WARNING_DAYS, unchangedDays } from "@/lib/history";
 import type { Station } from "@/lib/normalize";
 import { configFromEnv, fetchSnapshot, minimumStations, recentDays, sameCount } from "./station-store";
@@ -18,7 +20,9 @@ type PricedStation = Pick<Station, "id" | "prices">;
 
 type DayPrices = Record<string, Record<string, number>>;
 
-const DAY_FILE = /^(\d{4}-\d{2}-\d{2})\.json$/;
+const DAY_FILE = /^(\d{4}-\d{2}-\d{2})\.json(\.gz)?$/;
+const gzip = promisify(gzipCb);
+const gunzip = promisify(gunzipCb);
 
 export function historyConfigFromEnv(env: NodeJS.ProcessEnv = process.env): HistoryConfig {
   const store = configFromEnv(env);
@@ -55,10 +59,14 @@ export function createPriceHistory(
       const files = await fs.readdir(config.dir).catch(() => [] as string[]);
       const wanted = new Set(keptDays().map((d) => d.iso));
       for (const file of files) {
-        const iso = DAY_FILE.exec(file)?.[1];
-        if (!iso || !wanted.has(iso)) continue;
+        const [, iso, gz] = DAY_FILE.exec(file) ?? [];
+        if (!iso || (gz && !wanted.has(iso))) continue;
         try {
-          days.set(iso, JSON.parse(await fs.readFile(path.join(config.dir, file), "utf8")));
+          const raw = await fs.readFile(path.join(config.dir, file));
+          const data: DayPrices = JSON.parse((gz ? await gunzip(raw) : raw).toString("utf8"));
+          if (!gz && (await save(iso, data))) await fs.rm(path.join(config.dir, file));
+          if (!wanted.has(iso)) continue;
+          days.set(iso, data);
           version++;
         } catch (e) {
           console.error("[price-history] Fichero ilegible:", file, (e as Error).message);
@@ -68,15 +76,17 @@ export function createPriceHistory(
     return loading;
   }
 
-  async function save(iso: string, data: DayPrices): Promise<void> {
-    if (!config.dir) return;
+  async function save(iso: string, data: DayPrices): Promise<boolean> {
+    if (!config.dir) return false;
     try {
       await fs.mkdir(config.dir, { recursive: true });
-      const file = path.join(config.dir, `${iso}.json`);
-      await fs.writeFile(`${file}.tmp`, JSON.stringify(data));
+      const file = path.join(config.dir, `${iso}.json.gz`);
+      await fs.writeFile(`${file}.tmp`, await gzip(JSON.stringify(data)));
       await fs.rename(`${file}.tmp`, file);
+      return true;
     } catch (e) {
       console.error("[price-history] No se pudo guardar", iso, (e as Error).message);
+      return false;
     }
   }
 

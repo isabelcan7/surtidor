@@ -22,22 +22,28 @@ function parse(raw: string | null): string[] {
   }
 }
 
-export function useStoredIds(key: string, max = Infinity) {
+export function useStoredValue(key: string) {
   const raw = useSyncExternalStore(
     subscribe,
     () => localStorage.getItem(key),
     () => null,
   );
-  const ids = useMemo(() => parse(raw).slice(0, max), [raw, max]);
-
-  const write = useCallback(
-    (next: string[]) => {
-      if (next.length) localStorage.setItem(key, JSON.stringify(next));
-      else localStorage.removeItem(key);
+  const store = useCallback(
+    (value: string | null) => {
+      if (value === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, value);
       listeners.forEach((l) => l());
     },
     [key],
   );
+  return [raw, store] as const;
+}
+
+export function useStoredIds(key: string, max = Infinity) {
+  const [raw, store] = useStoredValue(key);
+  const ids = useMemo(() => parse(raw).slice(0, max), [raw, max]);
+
+  const write = useCallback((next: string[]) => store(next.length ? JSON.stringify(next) : null), [store]);
 
   const toggle = useCallback(
     (id: string) => {

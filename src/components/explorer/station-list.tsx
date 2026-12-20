@@ -2,7 +2,7 @@
 
 import { Heart } from "lucide-react";
 import { memo, useEffect, useRef, useState } from "react";
-import { formatDistance, formatPrice, titleCase } from "@/lib/format";
+import { formatDistance, formatEuros, formatPrice, titleCase } from "@/lib/format";
 import { tierOf, type Row, type Tiers } from "@/lib/query";
 import { openStatus } from "@/lib/schedule";
 import { tierColor } from "./tier";
@@ -16,16 +16,29 @@ type Props = {
   selectedId: string | null;
   favorites: ReadonlySet<string>;
   unchanged: Record<string, number>;
+  tripSavings: { referenceId: string; net: ReadonlyMap<string, number> } | null;
   now: Date;
   onSelect: (id: string) => void;
   onHover: (id: string | null) => void;
 };
 
-export function StationList({ rows, tiers, unit, selectedId, favorites, unchanged, now, onSelect, onHover }: Props) {
+export function StationList({
+  rows,
+  tiers,
+  unit,
+  selectedId,
+  favorites,
+  unchanged,
+  tripSavings,
+  now,
+  onSelect,
+  onHover,
+}: Props) {
   const [page, setPage] = useState({ rows, visible: PAGE });
   const visible = page.rows === rows ? page.visible : PAGE;
   const sentinel = useRef<HTMLDivElement>(null);
-  const cheapest = rows.length ? Math.min(...rows.map((r) => r.price)) : null;
+  const trusted = rows.filter((r) => unchanged[r.station.id] === undefined);
+  const cheapest = trusted.length ? Math.min(...trusted.map((r) => r.price)) : null;
 
   useEffect(() => {
     const el = sentinel.current;
@@ -46,10 +59,12 @@ export function StationList({ rows, tiers, unit, selectedId, favorites, unchange
           row={r}
           tiers={tiers}
           unit={unit}
-          cheapest={r.price === cheapest}
+          cheapest={r.price === cheapest && unchanged[r.station.id] === undefined}
           selected={r.station.id === selectedId}
           favorite={favorites.has(r.station.id)}
           unchangedDays={unchanged[r.station.id]}
+          net={tripSavings?.net.get(r.station.id)}
+          nearest={tripSavings?.referenceId === r.station.id}
           now={now}
           onSelect={onSelect}
           onHover={onHover}
@@ -74,6 +89,8 @@ const StationRow = memo(function StationRow({
   selected,
   favorite,
   unchangedDays,
+  net,
+  nearest,
   now,
   onSelect,
   onHover,
@@ -85,6 +102,8 @@ const StationRow = memo(function StationRow({
   selected: boolean;
   favorite: boolean;
   unchangedDays: number | undefined;
+  net: number | undefined;
+  nearest: boolean;
   now: Date;
   onSelect: (id: string) => void;
   onHover: (id: string | null) => void;
@@ -124,6 +143,13 @@ const StationRow = memo(function StationRow({
             {status === "open" && <span className="font-medium text-emerald-700">Abierta</span>}
             {status === "closed" && <span className="text-muted-foreground">Cerrada</span>}
             {distance && <span className="text-muted-foreground">{distance}</span>}
+            {nearest ? (
+              <span className="text-muted-foreground">La más cercana</span>
+            ) : net !== undefined && net > 0 ? (
+              <span className="font-medium text-emerald-700">Ahorras {formatEuros(net)}</span>
+            ) : net !== undefined ? (
+              <span className="text-muted-foreground">No compensa</span>
+            ) : null}
             {s.lat === null && <span className="text-amber-700">Sin ubicación válida</span>}
             {unchangedDays !== undefined && (
               <span className="text-amber-700">Precio sin cambios en {unchangedDays} días</span>

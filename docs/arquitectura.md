@@ -87,8 +87,9 @@ la de la publicación oficial, no la de nuestra descarga.
 ## Historial de precios
 
 - `src/server/price-history.ts` descarga el histórico diario oficial de los últimos `PRICE_HISTORY_DAYS` días
-  (hasta ayer), uno cada 2 s, y guarda un fichero por día en `.data/history/AAAA-MM-DD.json` con los precios de
-  cada estación (~0,7 MB por día, unos 240 MB al año). Los ficheros no se borran nunca: forman el archivo propio de
+  (hasta ayer), uno cada 2 s, y guarda un fichero comprimido por día en `.data/history/AAAA-MM-DD.json.gz` con los
+  precios de cada estación (~110 KB por día, unos 40 MB al año). Los `.json` sin comprimir de versiones anteriores se
+  convierten al arrancar. Los ficheros no se borran nunca: forman el archivo propio de
   precios. En memoria solo se cargan los días de la ventana.
 - Se comprueba como mucho una vez por hora, al llegar peticiones (también las del healthcheck). Un día ya guardado
   no se vuelve a descargar; uno aún no publicado (400) se reintenta en la siguiente comprobación.
@@ -97,6 +98,18 @@ la de la publicación oficial, no la de nuestra descarga.
 - `/api/stations` incluye `unchanged`: para cada estación con los mismos precios (todos sus carburantes) desde hace
   7 días o más, cuántos días lleva así, contando con los días cargados. Se calcula una vez por cada versión de los
   datos y del historial. La lista y la ficha lo muestran como aviso.
+- Las estaciones con ese aviso no reciben la etiqueta "Más barata" y se pueden ocultar con el filtro "Ocultar precios
+  sin cambios".
+
+## ¿Me compensa ir?
+
+- Con una ubicación (la tuya o un lugar buscado) y un carburante en €/l, `netSavings` (`src/lib/query.ts`) toma como
+  referencia la gasolinera más cercana con precio actualizado y calcula para cada una:
+  `(precio referencia − precio) × litros − km extra de ida y vuelta × consumo / 100 × precio`.
+- Los km son en línea recta, así que el ahorro real por carretera es algo menor.
+- Litros y consumo (40 L y 6 L/100 km por defecto) se editan en Filtros y se guardan en `localStorage`
+  (`surtidor:repostaje`). La lista muestra "Ahorras X €", "No compensa" o "La más cercana", y se puede ordenar por
+  "Mayor ahorro".
 
 ## Plan ante caídas de la API (como la del 16/12/2026)
 

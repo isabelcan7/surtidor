@@ -9,6 +9,8 @@ import { formatPrice, formatSourceDate } from "@/lib/format";
 import { boundsOf, type Bounds } from "@/lib/geo";
 import {
   EMPTY_FILTERS,
+  netSavings,
+  parseTrip,
   priceTiers,
   selectRows,
   sortRows,
@@ -16,6 +18,7 @@ import {
   withinBounds,
   type Filters,
   type SortKey,
+  type Trip,
 } from "@/lib/query";
 import { BottomSheet, type SheetSnap } from "./bottom-sheet";
 import { CompareDialog } from "./compare-dialog";
@@ -29,12 +32,13 @@ import { TIER_STYLE } from "./tier";
 import type { DataStatus } from "@/server/station-store";
 import type { Place } from "./types";
 import { useStations } from "./use-stations";
-import { useStoredIds } from "./use-stored-ids";
+import { useStoredIds, useStoredValue } from "./use-stored-ids";
 
 const SORTS: { value: SortKey; label: string }[] = [
   { value: "price-asc", label: "Más baratas" },
   { value: "price-desc", label: "Más caras" },
   { value: "distance", label: "Más cercanas" },
+  { value: "savings", label: "Mayor ahorro" },
   { value: "name", label: "Nombre (A-Z)" },
 ];
 const MAIN_FUEL_MIN_COUNT = 500;
@@ -83,6 +87,9 @@ export function Explorer() {
   const [locating, setLocating] = useState(false);
   const favorites = useStoredIds("surtidor:favoritas");
   const compare = useStoredIds("surtidor:comparador", 4);
+  const [storedTrip, storeTrip] = useStoredValue("surtidor:repostaje");
+  const trip = useMemo(() => parseTrip(storedTrip), [storedTrip]);
+  const setTrip = useCallback((t: Trip) => storeTrip(JSON.stringify(t)), [storeTrip]);
   const initialFocusDone = useRef(false);
 
   const stations = useMemo(() => data?.stations ?? [], [data]);
@@ -91,12 +98,17 @@ export function Explorer() {
   const fuel: FuelStats | undefined = data?.fuels.find((f) => f.id === fuelId) ?? data?.fuels[0];
   const origin = useMemo(() => (place ? { lat: place.lat, lon: place.lon } : null), [place]);
 
+  const unchanged = useMemo(() => data?.unchanged ?? {}, [data]);
   const rows = useMemo(
-    () => (fuel ? selectRows(stations, fuel.id, filters, { origin, favorites: favoriteSet, now }) : []),
-    [stations, fuel, filters, origin, favoriteSet, now],
+    () => (fuel ? selectRows(stations, fuel.id, filters, { origin, favorites: favoriteSet, unchanged, now }) : []),
+    [stations, fuel, filters, origin, favoriteSet, unchanged, now],
+  );
+  const tripSavings = useMemo(
+    () => (origin && fuel?.unit === "€/l" ? netSavings(rows, trip, unchanged) : null),
+    [origin, fuel?.unit, rows, trip, unchanged],
   );
   const viewRows = useMemo(() => withinBounds(rows, bounds), [rows, bounds]);
-  const sortedRows = useMemo(() => sortRows(viewRows, sort), [viewRows, sort]);
+  const sortedRows = useMemo(() => sortRows(viewRows, sort, tripSavings?.net), [viewRows, sort, tripSavings]);
   const tiers = useMemo(() => priceTiers(viewRows.map((r) => r.price)), [viewRows]);
   const summary = useMemo(() => summarize(viewRows), [viewRows]);
   const selected = selectedId ? byId.get(selectedId) ?? null : null;
@@ -198,6 +210,8 @@ export function Explorer() {
 
   const unit = fuel?.unit ?? "€/l";
   const filterCount = activeFilterCount(filters);
+  const sortDisabled = (key: SortKey) =>
+    (key === "distance" && !origin) || (key === "savings" && !tripSavings);
 
   const listHeader = (
     <div className="flex items-center justify-between gap-3 px-5 py-3">
@@ -211,6 +225,7 @@ export function Explorer() {
             <p className="text-xs text-muted-foreground tabular-nums">
               Desde {formatPrice(summary.min)} · media {formatPrice(summary.avg)} {unit}
             </p>
+            {tripSavings && <TripNote trip={trip} />}
           </>
         ) : (
           <p className="text-sm text-muted-foreground">{loading ? "Cargando precios oficiales…" : "Sin resultados en esta zona"}</p>
@@ -223,9 +238,9 @@ export function Explorer() {
         className="h-8 w-32 shrink-0 rounded-lg border bg-background px-2 text-xs outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
       >
         {SORTS.map((s) => (
-          <option key={s.value} value={s.value} disabled={s.value === "distance" && !origin}>
+          <option key={s.value} value={s.value} disabled={sortDisabled(s.value)}>
             {s.label}
-            {s.value === "distance" && !origin ? " (requiere ubicación)" : ""}
+            {sortDisabled(s.value) ? " (requiere ubicación)" : ""}
           </option>
         ))}
       </select>
@@ -262,6 +277,8 @@ export function Explorer() {
           stations={stations}
           fuel={fuel}
           hasOrigin={!!origin}
+          trip={trip}
+          onTripChange={setTrip}
           onChange={setFilters}
           onProvince={onProvince}
           onLocate={locate}
@@ -272,6 +289,11 @@ export function Explorer() {
     return (
       <>
         {desktop && listHeader}
+        {!desktop && tripSavings && (
+          <div className="px-5 pt-3">
+            <TripNote trip={trip} />
+          </div>
+        )}
         {sortedRows.length ? (
           <StationList
             rows={sortedRows}
@@ -279,7 +301,8 @@ export function Explorer() {
             unit={unit}
             selectedId={selectedId}
             favorites={favoriteSet}
-            unchanged={data.unchanged}
+            unchanged={unchanged}
+            tripSavings={tripSavings}
             now={now}
             onSelect={select}
             onHover={setHoveredId}
@@ -425,7 +448,7 @@ export function Explorer() {
                 className="ml-auto h-7 rounded-lg border bg-background px-2 text-xs"
               >
                 {SORTS.map((s) => (
-                  <option key={s.value} value={s.value} disabled={s.value === "distance" && !origin}>
+                  <option key={s.value} value={s.value} disabled={sortDisabled(s.value)}>
                     {s.label}
                   </option>
                 ))}
@@ -525,6 +548,15 @@ function Logo() {
         <span className="block text-[11px] text-muted-foreground">Precios oficiales de carburantes</span>
       </span>
     </Link>
+  );
+}
+
+function TripNote({ trip }: { trip: Trip }) {
+  return (
+    <p className="text-xs text-muted-foreground">
+      Ahorro frente a la más cercana con precio actualizado, repostando {trip.amount.toLocaleString("es-ES")} L con un consumo de{" "}
+      {trip.consumption.toLocaleString("es-ES")} L/100 km (ida y vuelta en línea recta)
+    </p>
   );
 }
 

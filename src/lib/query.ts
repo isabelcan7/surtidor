@@ -3,7 +3,7 @@ import { distanceKm, inBounds, type Bounds, type LngLat } from "./geo";
 import type { Station } from "./normalize";
 import { openStatus } from "./schedule";
 
-export type SortKey = "price-asc" | "price-desc" | "distance" | "name";
+export type SortKey = "price-asc" | "price-desc" | "distance" | "savings" | "name";
 
 export type Filters = {
   brands: string[];
@@ -12,6 +12,7 @@ export type Filters = {
   radiusKm: number | null;
   openNow: boolean;
   favoritesOnly: boolean;
+  hideUnchanged: boolean;
   provinceId: string | null;
 };
 
@@ -22,12 +23,14 @@ export const EMPTY_FILTERS: Filters = {
   radiusKm: null,
   openNow: false,
   favoritesOnly: false,
+  hideUnchanged: false,
   provinceId: null,
 };
 
 export type QueryContext = {
   origin: LngLat | null;
   favorites: ReadonlySet<string>;
+  unchanged: Readonly<Record<string, number>>;
   now: Date;
 };
 
@@ -52,6 +55,7 @@ export function selectRows(stations: Station[], fuelId: string, f: Filters, ctx:
     if (brandKey && !brands.has(brandKey(s.brand))) continue;
     if (f.provinceId && s.provinceId !== f.provinceId) continue;
     if (f.favoritesOnly && !ctx.favorites.has(s.id)) continue;
+    if (f.hideUnchanged && ctx.unchanged[s.id] !== undefined) continue;
     const hasCoords = s.lat !== null && s.lon !== null;
     const d = ctx.origin && hasCoords ? distanceKm(ctx.origin, { lat: s.lat!, lon: s.lon! }) : null;
     if (f.radiusKm !== null && ctx.origin && (d === null || d > f.radiusKm)) continue;
@@ -68,12 +72,14 @@ export function withinBounds(rows: Row[], bounds: Bounds | null): Row[] {
 
 const collator = new Intl.Collator("es", { sensitivity: "base" });
 
-export function sortRows(rows: Row[], sort: SortKey): Row[] {
+export function sortRows(rows: Row[], sort: SortKey, net?: ReadonlyMap<string, number>): Row[] {
+  const netOf = (r: Row) => net?.get(r.station.id) ?? -Infinity;
   const byName = (a: Row, b: Row) => collator.compare(a.station.brand, b.station.brand) || a.price - b.price;
   const compare: Record<SortKey, (a: Row, b: Row) => number> = {
     "price-asc": (a, b) => a.price - b.price || (a.distanceKm ?? 0) - (b.distanceKm ?? 0),
     "price-desc": (a, b) => b.price - a.price,
     distance: (a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity) || a.price - b.price,
+    savings: (a, b) => netOf(b) - netOf(a) || a.price - b.price,
     name: byName,
   };
   return [...rows].sort(compare[sort]);
@@ -101,6 +107,46 @@ export function tierOf(price: number, tiers: Tiers | null): Tier | null {
 
 export function savings(referencePrice: number, alternativePrice: number, amount: number): number {
   return Math.round((referencePrice - alternativePrice) * amount * 100) / 100;
+}
+
+export type Trip = { amount: number; consumption: number };
+
+export const DEFAULT_TRIP: Trip = { amount: 40, consumption: 6 };
+
+export const TRIP_LIMITS = { amount: [1, 200], consumption: [1, 30] } as const;
+
+export const validTripValue = (key: keyof Trip, value: number) =>
+  Number.isFinite(value) && value >= TRIP_LIMITS[key][0] && value <= TRIP_LIMITS[key][1];
+
+export function parseTrip(raw: string | null): Trip {
+  try {
+    const value = JSON.parse(raw ?? "null");
+    return {
+      amount: validTripValue("amount", value?.amount) ? value.amount : DEFAULT_TRIP.amount,
+      consumption: validTripValue("consumption", value?.consumption) ? value.consumption : DEFAULT_TRIP.consumption,
+    };
+  } catch {
+    return DEFAULT_TRIP;
+  }
+}
+
+export function netSavings(
+  rows: Row[],
+  trip: Trip,
+  unchanged: Readonly<Record<string, number>> = {},
+): { referenceId: string; net: Map<string, number> } | null {
+  const located = rows.filter((r) => r.distanceKm !== null);
+  const nearest = (candidates: Row[]) =>
+    candidates.reduce<Row | null>((best, r) => (!best || r.distanceKm! < best.distanceKm! ? r : best), null);
+  const reference = nearest(located.filter((r) => unchanged[r.station.id] === undefined)) ?? nearest(located);
+  if (!reference) return null;
+  const net = new Map<string, number>();
+  for (const r of located) {
+    const extraKm = 2 * Math.max(0, r.distanceKm! - reference.distanceKm!);
+    const value = (reference.price - r.price) * trip.amount - ((extraKm * trip.consumption) / 100) * r.price;
+    net.set(r.station.id, Math.round(value * 100) / 100);
+  }
+  return { referenceId: reference.station.id, net };
 }
 
 export function summarize(rows: Row[]): { count: number; min: number; avg: number } | null {

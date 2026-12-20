@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -93,9 +93,27 @@ describe("price history", () => {
     history.ensure();
     await history.waitForSync();
 
-    expect(existsSync(path.join(c.dir!, "2026-11-01.json"))).toBe(true);
+    expect(readdirSync(c.dir!)).toEqual(["2026-11-01.json.gz"]);
     expect((await history.summary()).days).toBe(0);
     expect(await history.forStation("4520")).toEqual([]);
+  });
+
+  it("stores days compressed and converts the old uncompressed ones", async () => {
+    const c = config();
+    writeFileSync(path.join(c.dir!, "2026-12-15.json"), JSON.stringify({ "4520": { g95e5: 1.5 } }));
+    const fetch = vi.fn(async (input: RequestInfo | URL) =>
+      String(input).endsWith("17-12-2026") ? json(day("17/12/2026 0:00:00", "1,449")) : new Response("", { status: 400 }),
+    );
+    const history = createPriceHistory(c, { fetch, now: () => NOW, sleep });
+    history.ensure();
+    await history.waitForSync();
+
+    expect(readdirSync(c.dir!).sort()).toEqual(["2026-12-15.json.gz", "2026-12-17.json.gz"]);
+    const restarted = createPriceHistory(c, { fetch: vi.fn(), now: () => NOW, sleep });
+    expect((await restarted.forStation("4520")).map((p) => [p.date, p.prices.g95e5])).toEqual([
+      ["2026-12-15", 1.5],
+      ["2026-12-17", 1.449],
+    ]);
   });
 
   it("lists the stations whose prices have not changed in a week or more", async () => {

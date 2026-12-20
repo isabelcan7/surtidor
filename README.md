@@ -20,6 +20,9 @@ Ministerio para la Transición Ecológica y el Reto Demográfico (MITECO). Sin A
   media de la semana.
 - Aviso "Precio sin cambios en N días" en la lista y en la ficha cuando una gasolinera lleva 7 días o más con los
   mismos precios: puede que haya dejado de actualizarlos.
+  Esas gasolineras no cuentan como "Más barata" y se pueden ocultar con un filtro.
+- "¿Me compensa ir?": con tu ubicación, cada gasolinera muestra el ahorro neto en euros frente a la más cercana,
+  descontando el combustible del desvío. Litros y consumo se ajustan en Filtros y se guardan en el navegador.
 - `GET /api/health` con la fuente de datos en uso y su antigüedad, y aviso opcional por webhook cuando cambia.
 
 Documentación: [investigación de la API](docs/api-miteco.md) · [arquitectura y decisiones](docs/arquitectura.md).
