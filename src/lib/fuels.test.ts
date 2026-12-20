@@ -4,9 +4,17 @@ import { cheapestFuelId, findChoice, groupFuels, KNOWN_FUELS, type FuelStats } f
 const fuels: FuelStats[] = KNOWN_FUELS.map((f, i) => ({ ...f, count: 1, min: 1 + i / 10, max: 2 + i / 10, median: 1.5 }));
 
 describe("groupFuels", () => {
-  it("puts the families first and keeps every fuel exactly once", () => {
+  it("groups petrol and diesel by type and keeps every fuel exactly once", () => {
     const groups = groupFuels(fuels);
-    expect(groups.map((g) => g.label)).toEqual(["Gasolina 95", "Gasolina 98", "Diésel", "Gas", "Otros"]);
+    expect(groups.map((g) => [g.label, g.fuels.map((f) => f.id)])).toEqual([
+      ["Gasolina 95", ["g95e5", "g95e10", "g95e5p", "g95e25", "g95e85"]],
+      ["Gasolina 98", ["g98e5", "g98e10"]],
+      ["Otras gasolinas", ["grenov", "bie"]],
+      ["Diésel", ["goa", "goap", "hvo"]],
+      ["Diésel especial (no para cualquier coche)", ["bio", "gob"]],
+      ["Gas", ["glp", "gnc", "gnl", "bgnc", "bgnl"]],
+      ["Otros", ["h2", "adblue"]],
+    ]);
     expect(groups[0].allLabel).toBe("Gasolina 95 (todas)");
     expect(groups.flatMap((g) => g.fuels.map((f) => f.id)).sort()).toEqual(KNOWN_FUELS.map((f) => f.id).sort());
   });
@@ -21,7 +29,7 @@ describe("findChoice", () => {
   const groups = groupFuels(fuels);
 
   it("resolves a whole family with the price range of its fuels", () => {
-    expect(findChoice(groups, "g95")).toMatchObject({ label: "Gasolina 95", fuelIds: ["g95e5", "g95e10", "g95e5p"], min: 1, max: 2.2 });
+    expect(findChoice(groups, "g95")).toMatchObject({ label: "Gasolina 95", fuelIds: ["g95e5", "g95e10", "g95e5p", "g95e25", "g95e85"], min: 1, max: 2.4 });
   });
 
   it("resolves a single fuel and rejects unknown ids", () => {

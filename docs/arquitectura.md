@@ -102,9 +102,9 @@ del Ministerio, no la de la descarga.
 
 ## Cálculos en el navegador
 
-**«Todas» en el selector.** «Gasolina 95 (todas)» une E5, E10 y Premium; «Gasolina 98 (todas)», E5 y E10; «Diésel (todos)»,
-gasóleo A y Premium. De cada estación se usa el precio más barato de los que vende. E25, E85, los renovables y el gasóleo B
-se eligen aparte porque no sirven para cualquier coche.
+**«Todas» en el selector.** «Gasolina 95 (todas)», «Gasolina 98 (todas)» y «Diésel (todos)» incluyen todos los tipos de su
+grupo. De cada estación se usa el precio más barato de los que vende. El biodiésel y el gasóleo B van en un grupo aparte, sin
+«todos»: suelen ser más baratos, pero no sirven para cualquier coche.
 
 **¿Me compensa ir?** La referencia es la gasolinera más cercana con el precio actualizado:
 

@@ -42,40 +42,41 @@ export type FuelChoice = Pick<FuelStats, "id" | "label" | "unit" | "min" | "max"
 
 export type FuelGroup = { label: string; fuels: FuelStats[]; all?: FuelChoice; allLabel?: string };
 
-const FUEL_FAMILIES = [
-  { id: "g95", label: "Gasolina 95", allLabel: "Gasolina 95 (todas)", fuelIds: ["g95e5", "g95e10", "g95e5p"] },
-  { id: "g98", label: "Gasolina 98", allLabel: "Gasolina 98 (todas)", fuelIds: ["g98e5", "g98e10"] },
-  { id: "diesel", label: "Diésel", allLabel: "Diésel (todos)", fuelIds: ["goa", "goap"] },
+const FUEL_GROUPS: { label: string; fuelIds: string[]; all?: { id: string; label: string } }[] = [
+  {
+    label: "Gasolina 95",
+    fuelIds: ["g95e5", "g95e10", "g95e5p", "g95e25", "g95e85"],
+    all: { id: "g95", label: "Gasolina 95 (todas)" },
+  },
+  { label: "Gasolina 98", fuelIds: ["g98e5", "g98e10"], all: { id: "g98", label: "Gasolina 98 (todas)" } },
+  { label: "Otras gasolinas", fuelIds: ["grenov", "bie"] },
+  { label: "Diésel", fuelIds: ["goa", "goap", "hvo"], all: { id: "diesel", label: "Diésel (todos)" } },
+  { label: "Diésel especial (no para cualquier coche)", fuelIds: ["bio", "gob"] },
+  { label: "Gas", fuelIds: ["glp", "gnc", "gnl", "bgnc", "bgnl"] },
 ];
-
-const GAS_IDS = ["glp", "gnc", "gnl", "bgnc", "bgnl"];
 
 export const DEFAULT_FUEL_ID = "g95";
 
 export function groupFuels(fuels: FuelStats[]): FuelGroup[] {
-  const pick = (ids: string[]) => ids.flatMap((id) => fuels.find((f) => f.id === id) ?? []);
-  const grouped = new Set([...FUEL_FAMILIES.flatMap((f) => f.fuelIds), ...GAS_IDS]);
-  const families = FUEL_FAMILIES.map(({ id, label, allLabel, fuelIds }) => {
-    const members = pick(fuelIds);
+  const grouped = new Set(FUEL_GROUPS.flatMap((g) => g.fuelIds));
+  const groups = FUEL_GROUPS.map(({ label, fuelIds, all }): FuelGroup => {
+    const members = fuelIds.flatMap((id) => fuels.find((f) => f.id === id) ?? []);
+    if (!all) return { label, fuels: members };
     return {
       label,
       fuels: members,
-      allLabel,
+      allLabel: all.label,
       all: {
-        id,
+        id: all.id,
         label,
-        unit: "€/l" as const,
+        unit: "€/l",
         min: Math.min(...members.map((f) => f.min)),
         max: Math.max(...members.map((f) => f.max)),
         fuelIds: members.map((f) => f.id),
       },
     };
   });
-  return [
-    ...families,
-    { label: "Gas", fuels: pick(GAS_IDS) },
-    { label: "Otros", fuels: fuels.filter((f) => !grouped.has(f.id)) },
-  ].filter((g) => g.fuels.length > 0);
+  return [...groups, { label: "Otros", fuels: fuels.filter((f) => !grouped.has(f.id)) }].filter((g) => g.fuels.length > 0);
 }
 
 export function findChoice(groups: FuelGroup[], id: string): FuelChoice | undefined {

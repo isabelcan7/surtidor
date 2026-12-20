@@ -28,6 +28,7 @@ import { CompareDialog } from "./compare-dialog";
 import { DataStatusBadge, StaleBanner } from "./data-status";
 import { activeFilterCount, FiltersPanel } from "./filters-panel";
 import { FuelOptions } from "./fuel-options";
+import { FuelSelect } from "./fuel-select";
 import { MapView, type MapHandle } from "./map-view";
 import { SearchBox } from "./search-box";
 import { StationDetail } from "./station-detail";
@@ -347,17 +348,6 @@ export function Explorer() {
     );
   })();
 
-  const fuelSelect = data && fuel && (
-    <select
-      aria-label="Carburante"
-      value={fuel.id}
-      onChange={(e) => setFuelId(e.target.value)}
-      className="h-10 rounded-xl border bg-background px-3 text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/40"
-    >
-      <FuelOptions groups={fuelGroups} withAll />
-    </select>
-  );
-
   const map = (
     <MapView
       ref={mapRef}
@@ -506,7 +496,7 @@ export function Explorer() {
         ) : (
           <div className="h-10 max-w-md flex-1 animate-pulse rounded-xl bg-muted" />
         )}
-        {fuelSelect}
+        {fuel && <FuelSelect groups={fuelGroups} value={fuel.id} onChange={setFuelId} />}
         <div className="ml-auto flex shrink-0 items-center gap-2">
           {data && <DataStatusBadge status={data.status} />}
           <Button
