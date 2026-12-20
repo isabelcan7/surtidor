@@ -25,7 +25,6 @@ Ministerio para la Transición Ecológica y el Reto Demográfico (MITECO). Sin A
   descontando el combustible del desvío. Litros y consumo se ajustan en Filtros y se guardan en el navegador.
 - "Mis descuentos": cada usuario apunta sus descuentos por cadena (céntimos por litro o %) en Filtros. Se aplican a
   precios, orden, colores y ahorro, y se guardan solo en el navegador.
-- Bot de Telegram opcional por provincia: aviso cuando la más barata baja de un precio y resumen cada lunes.
 - Sitemap con la fecha real del último cambio de precio de cada provincia y municipio.
 - `GET /api/health` con la fuente de datos en uso y su antigüedad, y aviso opcional por webhook cuando cambia.
 
@@ -180,18 +179,6 @@ cd .next/standalone && NODE_ENV=production node server.js   # puerto 3000; usa P
 **Vercel u otro serverless** también funciona sin cambios, con dos matices: cada instancia en frío descarga la
 API una vez y el disco es efímero (usa `SNAPSHOT_PATH=/tmp/snapshot.json`). Si la API oficial está caída en ese
 momento y la instancia no tiene datos, responderá 503.
-
-### Bot de Telegram
-
-Está apagado por defecto. Para encenderlo:
-
-1. En Telegram, habla con [@BotFather](https://t.me/BotFather), escribe `/newbot` y sigue los pasos. Te dará un token.
-2. Pon `TELEGRAM_BOT_TOKEN=<el token>` en `.env` y reinicia (`docker compose up -d`).
-
-El bot pregunta a Telegram por mensajes nuevos (no necesita una dirección pública) y guarda las suscripciones en
-`.data/telegram.json`. Comandos: `/provincia Toledo`, `/carburante 95|98|diesel|glp`, `/aviso 1,45` (o `/aviso no`),
-`/resumen` y `/baja`. Cada 10 minutos comprueba los avisos, y los lunes a partir de las 9:00 envía el resumen semanal.
-Solo cuenta gasolineras que han cambiado su precio en la última semana.
 
 ## Licencia
 

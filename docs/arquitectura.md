@@ -48,8 +48,6 @@ src/
     places.ts         agrupación por provincia/municipio (SEO)
     seo.ts            carga con tiempo límite y Open Graph de las páginas SEO
     price-history.ts  histórico diario, último cambio de precio y precios sin cambios
-    telegram-bot.ts   bot opcional de Telegram (avisos y resumen semanal por provincia)
-  instrumentation.ts  arranca el bot al iniciar el servidor si hay TELEGRAM_BOT_TOKEN
   app/
     page.tsx                         aplicación (mapa + listado)
     api/stations/route.ts            datos al cliente

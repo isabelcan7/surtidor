@@ -239,18 +239,13 @@ export function createPriceHistory(
     return result;
   }
 
-  async function day(iso: string): Promise<DayPrices | undefined> {
-    await load();
-    return days.get(iso);
-  }
-
   async function summary(): Promise<{ enabled: boolean; days: number; oldest: string | null; newest: string | null }> {
     await load();
     const dates = [...days.keys()].sort();
     return { enabled, days: dates.length, oldest: dates[0] ?? null, newest: dates.at(-1) ?? null };
   }
 
-  return { ensure, forStation, lastChanges, unchanged, day, summary, waitForSync: () => inflight ?? Promise.resolve() };
+  return { ensure, forStation, lastChanges, unchanged, summary, waitForSync: () => inflight ?? Promise.resolve() };
 }
 
 const globalHistory = globalThis as unknown as { __priceHistory?: ReturnType<typeof createPriceHistory> };
