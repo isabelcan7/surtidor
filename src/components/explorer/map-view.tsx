@@ -8,6 +8,7 @@ import type { Row, Tiers } from "@/lib/query";
 import { formatPrice } from "@/lib/format";
 import { TIER_STYLE } from "./tier";
 import type { Place } from "./types";
+import { BASE_PATH } from "@/lib/utils";
 
 export type MapHandle = {
   focus: (lat: number, lon: number, zoom?: number) => void;
@@ -27,7 +28,7 @@ type Props = {
 
 const MAP_HINT_ID = "map-keyboard-hint";
 const STYLE_URL = process.env.NEXT_PUBLIC_MAP_STYLE_URL || "https://tiles.openfreemap.org/styles/positron";
-const WORKER_URL = "/maplibre/maplibre-gl-worker.mjs";
+const WORKER_URL = `${BASE_PATH}/maplibre/maplibre-gl-worker.js`;
 const SPAIN: [[number, number], [number, number]] = [
   [-9.8, 35.7],
   [4.5, 43.9],

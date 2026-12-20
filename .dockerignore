@@ -11,3 +11,6 @@ next-env.d.ts
 Dockerfile
 .dockerignore
 docker-compose.yml
+out
+public/datos
+.github

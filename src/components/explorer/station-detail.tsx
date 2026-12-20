@@ -9,6 +9,7 @@ import type { Station } from "@/lib/normalize";
 import { applyDiscount, type Discount } from "@/lib/query";
 import { openStatus } from "@/lib/schedule";
 import { PriceHistory } from "./price-history";
+import { BASE_PATH } from "@/lib/utils";
 
 type Props = {
   station: Station;
@@ -65,7 +66,7 @@ export function StationDetail({
   const historyFuel = offered.find((f) => f.id === selectedFuelId) ?? offered[0];
 
   const share = async () => {
-    const url = `${location.origin}/?e=${s.id}&f=${selectedFuelId}`;
+    const url = `${location.origin}${BASE_PATH}/?e=${s.id}&f=${selectedFuelId}`;
     if (navigator.share) {
       try {
         await navigator.share({ title: `${s.brand} · ${titleCase(s.municipality)}`, url });

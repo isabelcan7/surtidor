@@ -1,31 +1,42 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import type { Metadata } from "next";
-import { revalidatePath } from "next/cache";
-import { type DataStatus, stationStore } from "./station-store";
+import { OG_SIZE } from "@/components/seo/og-card";
+import type { StationsPayload } from "@/components/explorer/types";
+import type { Snapshot } from "@/lib/normalize";
+import { municipalities, provinces } from "./places";
+import type { DataStatus } from "./station-store";
 
-export const SEO_LOAD_TIMEOUT_MS = 20_000;
+export const DATA_DIR = "public/datos";
 
-export function loadStations(timeoutMs = SEO_LOAD_TIMEOUT_MS) {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error("Tiempo de espera agotado")), timeoutMs);
-  });
-  return Promise.race([stationStore.get(), timeout])
-    .catch(() => null)
-    .finally(() => clearTimeout(timer));
+let loaded: Promise<{ snapshot: Snapshot; status: DataStatus }> | undefined;
+
+export function loadStations() {
+  loaded ??= readFile(path.join(process.cwd(), DATA_DIR, "estaciones.json"), "utf8").then(
+    (text) => {
+      const { status, fuels, quality, stations } = JSON.parse(text) as StationsPayload;
+      return { snapshot: { sourceDate: status.sourceDate, fuels, quality, stations }, status };
+    },
+    () => {
+      throw new Error(`No hay datos en ${DATA_DIR}: ejecuta "npm run datos" antes de "npm run build".`);
+    },
+  );
+  return loaded;
 }
 
-export function openGraph(title: string, description: string, url: string): Metadata["openGraph"] {
-  return { type: "website", locale: "es_ES", siteName: "Surtidor", title, description, url };
+export function openGraph(title: string, description: string, url: string, image?: string): Metadata["openGraph"] {
+  const images = image ? [{ url: image, ...OG_SIZE }] : undefined;
+  return { type: "website", locale: "es_ES", siteName: "Surtidor", title, description, url, images };
 }
 
-export function createSeoRefresher(revalidate: () => void) {
-  let lastKey: string | null = null;
-  return (status: DataStatus) => {
-    const key = `${status.source}|${status.sourceDate}|${status.stale}`;
-    if (key === lastKey) return;
-    lastKey = key;
-    revalidate();
-  };
+export async function provinceParams() {
+  const { snapshot } = await loadStations();
+  return provinces(snapshot.stations).map((p) => ({ provincia: p.slug }));
 }
 
-export const refreshSeoPages = createSeoRefresher(() => revalidatePath("/gasolineras", "layout"));
+export async function townParams() {
+  const { snapshot } = await loadStations();
+  return provinces(snapshot.stations).flatMap((p) =>
+    municipalities(p).map((m) => ({ provincia: p.slug, municipio: m.slug })),
+  );
+}

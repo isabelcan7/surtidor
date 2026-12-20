@@ -13,8 +13,8 @@ Ministerio para la Transición Ecológica y el Reto Demográfico (MITECO). Sin A
 - Comparador de hasta 4 gasolineras y calculadora de ahorro.
 - Favoritas guardadas en el navegador.
 - Móvil: mapa a pantalla completa con panel inferior deslizable.
-- Páginas SEO por provincia y municipio, regeneradas cada 30 minutos, con datos estructurados schema.org
-  (`GasStation`) e imagen para compartir; sitemap y robots.
+- Páginas SEO por provincia y municipio, generadas de nuevo en cada publicación, con datos estructurados schema.org
+  (`GasStation`) e imagen para compartir por provincia; sitemap y robots.
 - Fecha oficial de los precios siempre visible y aviso si los datos están desactualizados.
 - Evolución del precio de cada gasolinera en los últimos 30 días (histórico diario oficial), comparación con su
   media de la semana y fecha del último cambio de precio (busca en todo el archivo guardado, no solo en 30 días).
@@ -26,7 +26,8 @@ Ministerio para la Transición Ecológica y el Reto Demográfico (MITECO). Sin A
 - "Mis descuentos": cada usuario apunta sus descuentos por cadena (céntimos por litro o %) en Filtros. Se aplican a
   precios, orden, colores y ahorro, y se guardan solo en el navegador.
 - Sitemap con la fecha real del último cambio de precio de cada provincia y municipio.
-- `GET /api/health` con la fuente de datos en uso y su antigüedad, y aviso opcional por webhook cuando cambia.
+- Web estática y gratuita: GitHub Actions descarga los precios cada 30 minutos, genera la web y la publica en
+  GitHub Pages. No hace falta ningún servidor encendido.
 
 Documentación: [investigación de la API](docs/api-miteco.md) · [arquitectura y decisiones](docs/arquitectura.md).
 
@@ -39,10 +40,12 @@ Documentación: [investigación de la API](docs/api-miteco.md) · [arquitectura 
 ```bash
 npm install
 cp .env.example .env.local
+npm run datos
 npm run dev
 ```
 
-Abre http://localhost:3000. La primera carga descarga la API oficial (~12 MB, unos segundos).
+Abre http://localhost:3000. `npm run datos` descarga la API oficial (~12 MB) y, la primera vez, el histórico de los
+últimos 30 días (unos minutos). Vuelve a ejecutarlo cuando quieras precios más recientes.
 
 `npm install` ejecuta un `postinstall` que copia el worker de MapLibre a `public/maplibre/`.
 
@@ -75,21 +78,24 @@ sustituyen solos en la siguiente actualización.
 
 | Script | Qué hace |
 |---|---|
+| `npm run datos` | Descarga los precios y el histórico y escribe `public/datos/` |
 | `npm run dev` | Servidor de desarrollo |
-| `npm run build` | Build de producción (para arrancarlo, ver Docker o Despliegue) |
+| `npm run build` | Genera la web estática en `out/` (antes hay que ejecutar `npm run datos`) |
 | `npm test` | Tests (Vitest) |
 | `npm run lint` | ESLint |
 | `npm run typecheck` | TypeScript |
 
 ## Tests
 
-53 tests sobre normalización (con un extracto real de la API, incluidas estaciones con coordenadas erróneas,
+Tests sobre normalización (con un extracto real de la API, incluidas estaciones con coordenadas erróneas,
 hidrógeno, GNC, Canarias y horarios partidos), horarios y zona horaria, filtros, orden, distancias, tramos de
 precio, ahorro y el servicio de datos (caché, reintentos, caídas, respuestas incompletas, disco y respaldo).
 
-## API interna
+## Ficheros de datos
 
-`GET /api/stations`
+`npm run datos` (`scripts/actualizar-datos.ts`) escribe en `public/datos/` lo que el navegador descarga:
+
+`/datos/estaciones.json`
 
 ```json
 {
@@ -102,83 +108,75 @@ precio, ahorro y el servicio de datos (caché, reintentos, caídas, respuestas i
   },
   "fuels": [{ "id": "g95e5", "label": "Gasolina 95 E5", "unit": "€/l", "count": 10980, "min": 1.079, "max": 2.109, "median": 1.545 }],
   "quality": { "received": 11550, "kept": 11550, "duplicates": 0, "missingId": 0, "invalidCoords": ["11988"], "invalidPrices": 0 },
-  "stations": [{ "id": "4375", "brand": "Nº 10.935", "lat": 39.211417, "lon": -1.539167, "prices": { "goa": 1.699, "g95e5": 1.399 }, "…": "…" }]
+  "stations": [{ "id": "4375", "brand": "Nº 10.935", "lat": 39.211417, "lon": -1.539167, "prices": { "goa": 1.699, "g95e5": 1.399 }, "…": "…" }],
+  "unchanged": { "4375": 9 }
 }
 ```
 
-Si no hay ningún dato: `503 { "error": "…" }` con `Retry-After`.
-
-`GET /api/stations/{id}/history` → `{ "points": [{ "date": "2026-12-17", "prices": { "g95e5": 1.449 } }], "collectedDays": 30,
+`/datos/historial/{id}.json` → `{ "points": [{ "date": "2026-12-17", "prices": { "g95e5": 1.449 } }], "collectedDays": 30,
 "lastChange": { "date": "2026-12-03", "atLeast": false } }`. `atLeast: true` significa que el precio ya era el mismo el
 día más antiguo guardado, así que pudo cambiar antes.
 
-`GET /api/health` → `200 { "status": "ok" | "stale", "source": "official" | "daily" | "file", "sourceDate", "ageMinutes",
-"upstreamError", "history": { "days", "oldest", "newest" }, "brandCandidates": [...] }`, o `503 { "status": "down" }`
-si no hay datos. El healthcheck de Docker usa esta ruta, así que también mantiene los datos al día aunque nadie visite
-la web, y marca las páginas SEO para regenerarse en cuanto llegan precios nuevos.
+El navegador marca los precios como desactualizados si la fecha oficial tiene más de 3 horas, por ejemplo si la
+publicación automática deja de funcionar.
 
-`brandCandidates` lista rótulos frecuentes (8 gasolineras o más) por los que empiezan otros rótulos y que aún no están
-revisados en `src/lib/brands.ts`. Si alguno es una cadena, añádelo a `CHAINS`; si no, a `NOT_CHAINS`. También se
-escriben en el log al llegar datos nuevos.
+Si no hay ningún dato (la API y el histórico fallan y no hay copia guardada), el script termina con error y no se
+publica nada: la web sigue con la última versión publicada.
 
 ### Avisos
 
-Cada cambio de fuente (por ejemplo, de histórico diario a tiempo real cuando el Ministerio vuelve a publicar) se
-escribe en el log, y también cada respuesta descartada por traer bastantes menos gasolineras que los datos actuales
-sin que el histórico diario confirme la bajada (una vez por mensaje distinto). Si defines `ALERT_WEBHOOK_URL`, además se envía un `POST {"text": "…"}`, compatible con los
-incoming webhooks de Slack. Sin esa variable no se envía nada.
+Cada ejecución de GitHub Actions deja en su resumen:
+
+- un aviso si los precios están desactualizados, con el error de la API;
+- los rótulos frecuentes (8 gasolineras o más) por los que empiezan otros rótulos y que aún no están revisados en
+  `src/lib/brands.ts`. Si alguno es una cadena, añádelo a `CHAINS`; si no, a `NOT_CHAINS`.
+
+Si una ejecución falla, GitHub te avisa por email. Si además defines el secreto `ALERT_WEBHOOK_URL` en el repo
+(Settings → Secrets and variables → Actions), cada cambio de fuente de datos y cada respuesta descartada por
+incompleta se envía como `POST {"text": "…"}`, compatible con los incoming webhooks de Slack.
+
+## Publicación en GitHub Pages (gratis)
+
+El flujo `.github/workflows/publicar.yml` se ejecuta cada 30 minutos (minutos 7 y 37), con cada push a `main` y a
+mano desde la pestaña Actions. En cada ejecución:
+
+1. Recupera el histórico guardado en la rama `datos`.
+2. Descarga los precios del Ministerio (`npm run datos`).
+3. Guarda el histórico y la última copia válida en la rama `datos` (un único commit que se sustituye cada vez, así
+   el repo no crece con cada ejecución).
+4. Genera la web (`npm run build`) y la publica en GitHub Pages.
+
+Para activarlo, una sola vez:
+
+1. El repo tiene que ser **público**: GitHub Pages y los minutos de Actions solo son gratis sin límite en repos
+   públicos.
+2. En el repo: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+3. En **Actions**, abre "Publicar" y pulsa **Run workflow**. La primera vez tarda más porque descarga 30 días de
+   histórico.
+
+La web queda en `https://<tu-usuario>.github.io/surtidor/`. El flujo ajusta solo la ruta (`NEXT_PUBLIC_BASE_PATH`) y
+la URL pública (`NEXT_PUBLIC_SITE_URL`).
+
+Límites de GitHub Pages: 1 GB por web (Surtidor ocupa unos 330 MB) y unos 100 GB de tráfico al mes (cada visita a
+la página principal descarga unos 600 KB de datos comprimidos). GitHub puede retrasar unos minutos las ejecuciones
+programadas cuando está muy cargado, y las desactiva en repos públicos tras 60 días sin actividad: guardar el
+histórico cuenta como actividad.
 
 ## Docker
+
+Para ver en tu ordenador la misma web estática que se publica:
 
 ```bash
 docker compose up -d --build
 ```
 
-Abre http://localhost:3000. La imagen (Node 22 Alpine, salida `standalone` de Next, ~235 MB) corre como
-usuario sin privilegios y tiene healthcheck. La última información válida se guarda en el volumen
-`surtidor-data` (`/app/.data`), así que sobrevive a reinicios y a nuevas versiones de la imagen.
-
-- Variables de servidor: ponlas en un fichero `.env` junto a `docker-compose.yml` (ver `.env.example`).
-  Compose lo carga si existe.
-- `NEXT_PUBLIC_SITE_URL` y `NEXT_PUBLIC_MAP_STYLE_URL` se fijan **al construir** la imagen (Next las incrusta en
-  el código del navegador): `NEXT_PUBLIC_SITE_URL=https://tu-dominio.es docker compose build`.
-- Sin Compose:
-
-  ```bash
-  docker build -t surtidor --build-arg NEXT_PUBLIC_SITE_URL=https://tu-dominio.es .
-  docker run -d -p 3000:3000 -v surtidor-data:/app/.data surtidor
-  ```
-
-- Si la API oficial está caída y el volumen está vacío, monta una respuesta oficial descargada a mano:
-
-  ```bash
-  docker run -d -p 3000:3000 -v surtidor-data:/app/.data \
-    -v "$PWD/.data/EstacionesTerrestres.json:/app/fallback.json:ro" \
-    -e FALLBACK_RAW_FILE=fallback.json surtidor
-  ```
-
-  Basta con hacerlo una vez: los datos quedan guardados en el volumen.
-
-## Despliegue
-
-La opción recomendada es un **servidor persistente** (VPS, Railway, Render, Fly.io o cualquier sitio que ejecute
-la imagen Docker), porque la caché en memoria y el snapshot en disco funcionan tal cual. Sin Docker:
+Abre http://localhost:3000. La imagen descarga los precios al construirse, genera la web y la sirve con nginx. El
+histórico se guarda en una caché de Docker entre construcciones. Para traer precios nuevos, vuelve a construirla sin
+caché de capas:
 
 ```bash
-npm ci
-npm run build
-cp -r public .next/standalone/ && cp -r .next/static .next/standalone/.next/
-cd .next/standalone && NODE_ENV=production node server.js   # puerto 3000; usa PORT para cambiarlo
+docker compose build --no-cache && docker compose up -d
 ```
-
-- Define las variables de `.env.example` (al menos `NEXT_PUBLIC_SITE_URL`).
-- Monta un volumen persistente para `.data/` (o cambia `SNAPSHOT_PATH`) para conservar la última información
-  válida entre reinicios.
-- Pon delante un CDN si quieres: `/api/stations` envía `Cache-Control: public, s-maxage=300, stale-while-revalidate=600`.
-
-**Vercel u otro serverless** también funciona sin cambios, con dos matices: cada instancia en frío descarga la
-API una vez y el disco es efímero (usa `SNAPSHOT_PATH=/tmp/snapshot.json`). Si la API oficial está caída en ese
-momento y la instancia no tiene datos, responderá 503.
 
 ## Licencia
 

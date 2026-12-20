@@ -1,14 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { BASE_PATH } from "@/lib/utils";
 import type { StationsPayload } from "./types";
 
 const POLL_MS = 10 * 60_000;
+const STALE_AFTER_MS = 3 * 60 * 60_000;
 
 async function fetchStations(): Promise<StationsPayload> {
-  const res = await fetch("/api/stations");
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.error ?? `Error ${res.status}`);
+  const res = await fetch(`${BASE_PATH}/datos/estaciones.json`, { cache: "no-cache" });
+  if (!res.ok) throw new Error(`Error ${res.status}`);
+  const body: StationsPayload = await res.json();
+  if (Date.now() - Date.parse(body.status.sourceDate) > STALE_AFTER_MS) body.status.stale = true;
   return body;
 }
 

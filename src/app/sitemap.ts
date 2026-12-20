@@ -3,9 +3,9 @@ import { isoDayInMadrid } from "@/lib/history";
 import type { Station } from "@/lib/normalize";
 import { municipalities, provinces } from "@/server/places";
 import { priceHistory } from "@/server/price-history";
-import { stationStore } from "@/server/station-store";
+import { loadStations } from "@/server/seo";
 
-export const dynamic = "force-dynamic";
+export const dynamic = "force-static";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
@@ -13,8 +13,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${base}/`, changeFrequency: "hourly", priority: 1 },
     { url: `${base}/gasolineras`, changeFrequency: "daily", priority: 0.8 },
   ];
-  const data = await stationStore.get().catch(() => null);
-  if (!data) return entries;
+  const data = await loadStations();
   const today = isoDayInMadrid(data.status.sourceDate);
   const changes = await priceHistory.lastChanges(data.snapshot.stations, today);
   const lastModified = (stations: Station[]) =>

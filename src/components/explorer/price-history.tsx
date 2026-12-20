@@ -12,6 +12,7 @@ import {
   type LastChange,
   type TrendPoint,
 } from "@/lib/history";
+import { BASE_PATH } from "@/lib/utils";
 
 type Body = { points: HistoryPoint[]; collectedDays: number; lastChange: LastChange | null };
 type Loaded = ({ stationId: string } & Body) | { stationId: string; error: true };
@@ -41,7 +42,7 @@ export function PriceHistory({
 
   useEffect(() => {
     let cancelled = false;
-    fetch(`/api/stations/${encodeURIComponent(stationId)}/history`)
+    fetch(`${BASE_PATH}/datos/historial/${encodeURIComponent(stationId)}.json`)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((body: Body) => {
         if (!cancelled) setLoaded({ stationId, ...body });

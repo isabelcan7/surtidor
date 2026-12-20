@@ -1,20 +1,19 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { SeoShell, StationTable, Unavailable } from "@/components/seo/seo-shell";
+import { SeoShell, StationTable } from "@/components/seo/seo-shell";
 import { formatPrice } from "@/lib/format";
 import { average, findArea, municipalities, provinces, SEO_FUELS } from "@/server/places";
-import { loadStations, openGraph } from "@/server/seo";
+import { loadStations, openGraph, townParams } from "@/server/seo";
 import { gasStationList, jsonLdScript } from "@/lib/structured-data";
 
-export const revalidate = 1800;
+export const dynamicParams = false;
 
 export async function generateStaticParams() {
-  return [];
+  return townParams();
 }
 
 async function load(provinceSlug: string, townSlug: string) {
   const data = await loadStations();
-  if (!data) return null;
   const province = findArea(provinces(data.snapshot.stations), provinceSlug);
   const town = province && findArea(municipalities(province), townSlug);
   if (!province || !town) notFound();
@@ -23,21 +22,17 @@ async function load(provinceSlug: string, townSlug: string) {
 
 export async function generateMetadata({ params }: PageProps<"/gasolineras/[provincia]/[municipio]">): Promise<Metadata> {
   const { provincia, municipio } = await params;
-  const loaded = await load(provincia, municipio);
-  if (!loaded) return { title: "Gasolineras" };
-  const { province, town } = loaded;
+  const { province, town } = await load(provincia, municipio);
   const goa = average(town.stations, "goa");
   const title = `Gasolineras en ${town.name} (${province.name}): precios hoy`;
   const description = `Precios oficiales de las ${town.stations.length} gasolineras de ${town.name}.${goa ? ` Gasóleo A a ${formatPrice(goa)} €/l de media.` : ""}`;
   const url = `/gasolineras/${province.slug}/${town.slug}`;
-  return { title, description, alternates: { canonical: url }, openGraph: openGraph(title, description, url) };
+  return { title, description, alternates: { canonical: url }, openGraph: openGraph(title, description, url, `/gasolineras/${province.slug}/og.png`) };
 }
 
 export default async function TownPage({ params }: PageProps<"/gasolineras/[provincia]/[municipio]">) {
   const { provincia, municipio } = await params;
-  const loaded = await load(provincia, municipio);
-  if (!loaded) return <Unavailable />;
-  const { data, province, town } = loaded;
+  const { data, province, town } = await load(provincia, municipio);
   const fuels = data.snapshot.fuels.filter(
     (f) => (SEO_FUELS as readonly string[]).includes(f.id) || town.stations.some((s) => s.prices[f.id] !== undefined),
   );

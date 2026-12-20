@@ -1,21 +1,20 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { SeoShell, StationTable, Unavailable } from "@/components/seo/seo-shell";
+import { SeoShell, StationTable } from "@/components/seo/seo-shell";
 import { formatPrice } from "@/lib/format";
 import { average, cheapest, findArea, municipalities, provinces, SEO_FUELS } from "@/server/places";
-import { loadStations, openGraph } from "@/server/seo";
+import { loadStations, openGraph, provinceParams } from "@/server/seo";
 import { gasStationList, jsonLdScript } from "@/lib/structured-data";
 
-export const revalidate = 1800;
+export const dynamicParams = false;
 
 export async function generateStaticParams() {
-  return [];
+  return provinceParams();
 }
 
 async function load(slug: string) {
   const data = await loadStations();
-  if (!data) return null;
   const province = findArea(provinces(data.snapshot.stations), slug);
   if (!province) notFound();
   return { data, province };
@@ -23,21 +22,17 @@ async function load(slug: string) {
 
 export async function generateMetadata({ params }: PageProps<"/gasolineras/[provincia]">): Promise<Metadata> {
   const { provincia } = await params;
-  const loaded = await load(provincia);
-  if (!loaded) return { title: "Gasolineras" };
-  const { province } = loaded;
+  const { province } = await load(provincia);
   const g95 = average(province.stations, "g95e5");
   const title = `Gasolineras más baratas en ${province.name}`;
   const description = `Precios oficiales de ${province.stations.length} gasolineras en ${province.name}.${g95 ? ` Gasolina 95 a ${formatPrice(g95)} €/l de media.` : ""}`;
   const url = `/gasolineras/${province.slug}`;
-  return { title, description, alternates: { canonical: url }, openGraph: openGraph(title, description, url) };
+  return { title, description, alternates: { canonical: url }, openGraph: openGraph(title, description, url, `${url}/og.png`) };
 }
 
 export default async function ProvincePage({ params }: PageProps<"/gasolineras/[provincia]">) {
   const { provincia } = await params;
-  const loaded = await load(provincia);
-  if (!loaded) return <Unavailable />;
-  const { data, province } = loaded;
+  const { data, province } = await load(provincia);
   const fuels = data.snapshot.fuels.filter((f) => (SEO_FUELS as readonly string[]).includes(f.id));
   const towns = municipalities(province);
   const listed = [...new Map(fuels.flatMap((f) => cheapest(province.stations, f.id, 10)).map((s) => [s.id, s])).values()];

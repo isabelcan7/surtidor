@@ -6,11 +6,11 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start",
+    "datos": "node --env-file-if-exists=.env.local --import tsx scripts/actualizar-datos.ts",
     "lint": "eslint",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "postinstall": "node -e \"const f=require('fs');f.mkdirSync('public/maplibre',{recursive:true});f.copyFileSync('node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs','public/maplibre/maplibre-gl-worker.mjs')\""
+    "postinstall": "node -e \"const f=require('fs');f.mkdirSync('public/maplibre',{recursive:true});f.copyFileSync('node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs','public/maplibre/maplibre-gl-worker.js')\""
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -32,6 +32,7 @@
     "eslint": "^10",
     "eslint-config-next": "16.5.2",
     "tailwindcss": "4.3.3",
+    "tsx": "^4.23.16",
     "typescript": "^5",
     "vitest": "^5.1.2"
   }

@@ -7,12 +7,4 @@ services:
     image: surtidor
     ports:
       - "3000:3000"
-    env_file:
-      - path: .env
-        required: false
-    volumes:
-      - surtidor-data:/app/.data
     restart: unless-stopped
-
-volumes:
-  surtidor-data:

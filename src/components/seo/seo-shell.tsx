@@ -100,14 +100,3 @@ export function StationTable({ stations, fuels }: { stations: Station[]; fuels: 
     </div>
   );
 }
-
-export function Unavailable() {
-  return (
-    <div className="mx-auto max-w-md p-10 text-center">
-      <h1 className="text-lg font-semibold">Precios no disponibles ahora mismo</h1>
-      <p className="mt-2 text-sm text-muted-foreground">
-        La API oficial del Ministerio no responde y no hay una copia válida guardada. Vuelve a intentarlo en unos minutos.
-      </p>
-    </div>
-  );
-}

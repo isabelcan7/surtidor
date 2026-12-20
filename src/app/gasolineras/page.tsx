@@ -1,11 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { SeoShell, Unavailable } from "@/components/seo/seo-shell";
+import { SeoShell } from "@/components/seo/seo-shell";
 import { formatPrice } from "@/lib/format";
 import { average, provinces } from "@/server/places";
 import { loadStations, openGraph } from "@/server/seo";
-
-export const dynamic = "force-dynamic";
 
 const title = "Gasolineras por provincia";
 const description = "Precio medio de la gasolina y el gasóleo en cada provincia de España, con datos oficiales del Ministerio.";
@@ -19,7 +17,6 @@ export const metadata: Metadata = {
 
 export default async function ProvincesPage() {
   const data = await loadStations();
-  if (!data) return <Unavailable />;
   const list = provinces(data.snapshot.stations);
 
   return (
