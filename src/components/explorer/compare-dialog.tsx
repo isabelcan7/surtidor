@@ -9,6 +9,7 @@ import type { FuelStats } from "@/lib/fuels";
 import { formatEuros, formatPrice, titleCase } from "@/lib/format";
 import type { Station } from "@/lib/normalize";
 import { savings } from "@/lib/query";
+import { FuelOptions } from "./fuel-options";
 
 type Props = {
   open: boolean;
@@ -153,11 +154,7 @@ function SavingsCalculator({
             <label className="space-y-1.5 text-xs font-medium text-muted-foreground">
               Carburante
               <select className={selectClass} value={fuelId} onChange={(e) => setFuelId(e.target.value)}>
-                {fuels.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.label}
-                  </option>
-                ))}
+                <FuelOptions fuels={fuels} />
               </select>
             </label>
             <label className="space-y-1.5 text-xs font-medium text-muted-foreground">

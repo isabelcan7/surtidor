@@ -25,7 +25,7 @@ export async function generateMetadata({ params }: PageProps<"/gasolineras/[prov
   const { province, town } = await load(provincia, municipio);
   const goa = average(town.stations, "goa");
   const title = `Gasolineras en ${town.name} (${province.name}): precios hoy`;
-  const description = `Precios oficiales de las ${town.stations.length} gasolineras de ${town.name}.${goa ? ` Gasóleo A a ${formatPrice(goa)} €/l de media.` : ""}`;
+  const description = `Precios oficiales de las ${town.stations.length} gasolineras de ${town.name}.${goa ? ` Diésel a ${formatPrice(goa)} €/l de media.` : ""}`;
   const url = `/gasolineras/${province.slug}/${town.slug}`;
   return { title, description, alternates: { canonical: url }, openGraph: openGraph(title, description, url, `/gasolineras/${province.slug}/og.png`) };
 }

@@ -4,7 +4,7 @@ import { GitCompareArrows, List, LocateFixed, Map as MapIcon, RefreshCw, Sliders
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { DEFAULT_FUEL_ID, type FuelStats } from "@/lib/fuels";
+import { COMMON_FUEL_IDS, DEFAULT_FUEL_ID, type FuelStats } from "@/lib/fuels";
 import { formatPrice, formatSourceDate } from "@/lib/format";
 import { brandIndexOf } from "@/lib/brands";
 import { boundsOf, type Bounds } from "@/lib/geo";
@@ -27,6 +27,7 @@ import { BottomSheet, type SheetSnap } from "./bottom-sheet";
 import { CompareDialog } from "./compare-dialog";
 import { DataStatusBadge, StaleBanner } from "./data-status";
 import { activeFilterCount, FiltersPanel } from "./filters-panel";
+import { FuelOptions } from "./fuel-options";
 import { MapView, type MapHandle } from "./map-view";
 import { SearchBox } from "./search-box";
 import { StationDetail } from "./station-detail";
@@ -44,7 +45,6 @@ const SORTS: { value: SortKey; label: string }[] = [
   { value: "savings", label: "Mayor ahorro" },
   { value: "name", label: "Nombre (A-Z)" },
 ];
-const MAIN_FUEL_MIN_COUNT = 500;
 
 function useIsDesktop() {
   const [desktop, setDesktop] = useState<boolean | null>(null);
@@ -341,11 +341,7 @@ export function Explorer() {
       onChange={(e) => setFuelId(e.target.value)}
       className="h-10 rounded-xl border bg-background px-3 text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/40"
     >
-      {data.fuels.map((f) => (
-        <option key={f.id} value={f.id}>
-          {f.label}
-        </option>
-      ))}
+      <FuelOptions fuels={data.fuels} />
     </select>
   );
 
@@ -385,8 +381,8 @@ export function Explorer() {
   );
 
   if (desktop === false) {
-    const mainFuels = data?.fuels.filter((f) => f.count >= MAIN_FUEL_MIN_COUNT) ?? [];
-    const otherFuels = data?.fuels.filter((f) => f.count < MAIN_FUEL_MIN_COUNT) ?? [];
+    const mainFuels = data?.fuels.filter((f) => COMMON_FUEL_IDS.includes(f.id)) ?? [];
+    const otherFuels = data?.fuels.filter((f) => !COMMON_FUEL_IDS.includes(f.id)) ?? [];
     return (
       <div className="relative h-dvh overflow-hidden">
         {map}
@@ -407,7 +403,7 @@ export function Explorer() {
                   aria-pressed={f.id === fuel.id}
                   className="shrink-0 rounded-full border bg-background px-3 py-1.5 text-xs font-medium shadow-xs aria-pressed:border-foreground aria-pressed:bg-foreground aria-pressed:text-background"
                 >
-                  {f.short}
+                  {f.label}
                 </button>
               ))}
               {otherFuels.length > 0 && (
@@ -418,11 +414,7 @@ export function Explorer() {
                   className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium shadow-xs ${otherFuels.some((f) => f.id === fuel.id) ? "border-foreground bg-foreground text-background" : "bg-background"}`}
                 >
                   <option value="">Más…</option>
-                  {otherFuels.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.label}
-                    </option>
-                  ))}
+                  <FuelOptions fuels={otherFuels} />
                 </select>
               )}
             </div>
