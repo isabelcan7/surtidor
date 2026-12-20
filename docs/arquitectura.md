@@ -6,7 +6,7 @@
 GitHub Actions (cada 30 min)
   │  rama datos ──► .data/ (histórico + última copia válida)
   ▼
-npm run datos: API MITECO ──► station-store + price-history
+npm run datos: API MITECO ──(proxy/ en Vercel, Frankfurt)──► station-store + price-history
   │  normaliza, valida, calcula último cambio y precios sin cambios
   ▼
 public/datos/estaciones.json (≈590 KB gzip) + public/datos/historial/{id}.json
@@ -26,6 +26,7 @@ MapLibre (WebGL, clustering) + listado paginado
 | **Sin base de datos ni Redis** | Son ~11.500 estaciones (4 MB normalizadas). Caben en memoria; consultas geográficas en JS tardan milisegundos. PostGIS añadiría infraestructura sin beneficio a este tamaño. |
 | **Una descarga completa al cliente** | 590 KB comprimidos una vez; después, cambiar de carburante, filtro u orden es instantáneo y no hay más peticiones. |
 | **Web estática en GitHub Pages** | Gratis, sin servidor que mantener ni ordenador encendido. Lo que antes calculaba el servidor en cada petición se calcula una vez por publicación y se guarda en ficheros. |
+| **Proxy en Vercel (Frankfurt)** | El Ministerio rechaza conexiones de fuera de la UE y GitHub Actions se ejecuta en Estados Unidos. `proxy/` solo reenvía los dos endpoints que usa la web y exige una clave. |
 | **Histórico en la rama `datos`** | GitHub Actions no guarda nada entre ejecuciones. La rama tiene un único commit que se sustituye en cada ejecución, así el repo no crece. |
 | **Snapshot en disco** (`.data/snapshot.json`) | Si la API falla, se publica la última información válida, marcada como desactualizada. Escritura atómica (tmp + rename). |
 | **Nunca se reemplazan datos por otros más antiguos** | Protege ante respuestas antiguas o cacheadas en origen. |

@@ -45,6 +45,7 @@ jobs:
       - name: Descargar los precios del Ministerio
         run: npm run datos
         env:
+          MITECO_BASE_URL: ${{ secrets.MITECO_BASE_URL }}
           ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
 
       - name: Guardar el histórico en la rama datos

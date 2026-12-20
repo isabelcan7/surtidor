@@ -56,11 +56,12 @@ export function sameCount(a: number, b: number): boolean {
 }
 
 export function configFromEnv(env: NodeJS.ProcessEnv = process.env): StoreConfig {
-  const officialUrl = env.MITECO_API_URL || `${MITECO_BASE}/EstacionesTerrestres/`;
+  const base = env.MITECO_BASE_URL || MITECO_BASE;
+  const officialUrl = env.MITECO_API_URL || `${base}/EstacionesTerrestres/`;
   const num = (v: string | undefined, d: number) => (v && Number.isFinite(Number(v)) ? Number(v) : d);
   return {
     officialUrl,
-    historyUrl: env.MITECO_HISTORY_URL === "" ? null : (env.MITECO_HISTORY_URL ?? `${MITECO_BASE}/EstacionesTerrestresHist/`),
+    historyUrl: env.MITECO_HISTORY_URL === "" ? null : (env.MITECO_HISTORY_URL ?? `${base}/EstacionesTerrestresHist/`),
     alertWebhookUrl: env.ALERT_WEBHOOK_URL || null,
     fallbackFile: env.FALLBACK_RAW_FILE || null,
     snapshotPath: env.SNAPSHOT_PATH === "" ? null : (env.SNAPSHOT_PATH ?? ".data/snapshot.json"),

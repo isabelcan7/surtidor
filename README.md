@@ -141,7 +141,7 @@ El flujo `.github/workflows/publicar.yml` se ejecuta cada 30 minutos (minutos 7 
 mano desde la pestaña Actions. En cada ejecución:
 
 1. Recupera el histórico guardado en la rama `datos`.
-2. Descarga los precios del Ministerio (`npm run datos`).
+2. Descarga los precios del Ministerio (`npm run datos`) a través del proxy de Vercel (ver más abajo).
 3. Guarda el histórico y la última copia válida en la rama `datos` (un único commit que se sustituye cada vez, así
    el repo no crece con cada ejecución).
 4. Genera la web (`npm run build`) y la publica en GitHub Pages.
@@ -151,7 +151,8 @@ Para activarlo, una sola vez:
 1. El repo tiene que ser **público**: GitHub Pages y los minutos de Actions solo son gratis sin límite en repos
    públicos.
 2. En el repo: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
-3. En **Actions**, abre "Publicar" y pulsa **Run workflow**. La primera vez tarda más porque descarga 30 días de
+3. Despliega el proxy y guarda el secreto `MITECO_BASE_URL` (siguiente apartado).
+4. En **Actions**, abre "Publicar" y pulsa **Run workflow**. La primera vez tarda más porque descarga 30 días de
    histórico.
 
 La web queda en `https://<tu-usuario>.github.io/surtidor/`. El flujo ajusta solo la ruta (`NEXT_PUBLIC_BASE_PATH`) y
@@ -161,6 +162,26 @@ Límites de GitHub Pages: 1 GB por web (Surtidor ocupa unos 330 MB) y unos 100 G
 la página principal descarga unos 600 KB de datos comprimidos). GitHub puede retrasar unos minutos las ejecuciones
 programadas cuando está muy cargado, y las desactiva en repos públicos tras 60 días sin actividad: guardar el
 histórico cuenta como actividad.
+
+### Proxy en Vercel
+
+El servidor del Ministerio no acepta conexiones desde fuera de la Unión Europea (comprobado en diciembre de 2026) y GitHub
+ejecuta Actions en Estados Unidos. `proxy/` es una función de Vercel (plan Hobby, gratis) que se ejecuta en Frankfurt
+y reenvía solo dos rutas: los precios en tiempo real y el histórico diario. Exige una clave como primer tramo de la
+ruta; sin ella responde 404.
+
+```bash
+cd proxy
+npx vercel login
+npx vercel link --yes --project surtidor-proxy
+openssl rand -hex 24                       # la clave
+npx vercel env add PROXY_TOKEN production  # pega la clave
+npx vercel deploy --prod
+```
+
+Después, en el repo de GitHub, crea el secreto `MITECO_BASE_URL` con `https://<proyecto>.vercel.app/<clave>`
+(Settings → Secrets and variables → Actions). Desde un ordenador en la UE no hace falta: sin esa variable,
+`npm run datos` va directo al Ministerio.
 
 ## Docker
 

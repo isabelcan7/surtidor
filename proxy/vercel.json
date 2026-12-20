@@ -1,0 +1,5 @@
+{
+  "regions": ["fra1"],
+  "functions": { "api/miteco.ts": { "maxDuration": 60 } },
+  "rewrites": [{ "source": "/(.*)", "destination": "/api/miteco?path=$1" }]
+}
