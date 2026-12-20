@@ -145,7 +145,7 @@ export type Trip = { amount: number; consumption: number };
 
 export const DEFAULT_TRIP: Trip = { amount: 40, consumption: 6 };
 
-export const TRIP_LIMITS = { amount: [1, 200], consumption: [1, 30] } as const;
+const TRIP_LIMITS = { amount: [1, 200], consumption: [1, 30] } as const;
 
 export const validTripValue = (key: keyof Trip, value: number) =>
   Number.isFinite(value) && value >= TRIP_LIMITS[key][0] && value <= TRIP_LIMITS[key][1];

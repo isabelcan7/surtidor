@@ -1,6 +1,6 @@
 import { fuelForField, KNOWN_FUELS, type FuelDef, type FuelStats } from "./fuels";
 
-export type RawStation = Record<string, string>;
+type RawStation = Record<string, string>;
 
 export type RawResponse = {
   Fecha: string;

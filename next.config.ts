@@ -2,6 +2,8 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   output: "export",
+  agentRules: false,
+  experimental: { agentUpgrade: false },
   basePath: process.env.NEXT_PUBLIC_BASE_PATH ?? "",
   turbopack: {
     rules: {

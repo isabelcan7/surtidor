@@ -1,4 +1,4 @@
-export type FuelUnit = "€/l" | "€/kg" | "€";
+type FuelUnit = "€/l" | "€/kg" | "€";
 
 export type FuelDef = {
   id: string;

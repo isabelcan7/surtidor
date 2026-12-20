@@ -26,7 +26,7 @@ type PricedStation = Pick<Station, "id" | "prices">;
 
 type DayPrices = Record<string, Record<string, number>>;
 
-const DAY_FILE = /^(\d{4}-\d{2}-\d{2})\.json(\.gz)?$/;
+const DAY_FILE = /^(\d{4}-\d{2}-\d{2})\.json\.gz$/;
 const gzip = promisify(gzipCb);
 const gunzip = promisify(gunzipCb);
 
@@ -65,14 +65,11 @@ export function createPriceHistory(
       const files = await fs.readdir(config.dir).catch(() => [] as string[]);
       const wanted = new Set(keptDays().map((d) => d.iso));
       for (const file of files) {
-        const [, iso, gz] = DAY_FILE.exec(file) ?? [];
-        if (!iso || (gz && !wanted.has(iso))) continue;
+        const iso = DAY_FILE.exec(file)?.[1];
+        if (!iso || !wanted.has(iso)) continue;
         try {
-          const raw = await fs.readFile(path.join(config.dir, file));
-          const data: DayPrices = JSON.parse((gz ? await gunzip(raw) : raw).toString("utf8"));
-          if (!gz && (await save(iso, data))) await fs.rm(path.join(config.dir, file));
-          if (!wanted.has(iso)) continue;
-          days.set(iso, data);
+          const raw = await gunzip(await fs.readFile(path.join(config.dir, file)));
+          days.set(iso, JSON.parse(raw.toString("utf8")));
           version++;
         } catch (e) {
           console.error("[price-history] Fichero ilegible:", file, (e as Error).message);
@@ -82,17 +79,15 @@ export function createPriceHistory(
     return loading;
   }
 
-  async function save(iso: string, data: DayPrices): Promise<boolean> {
-    if (!config.dir) return false;
+  async function save(iso: string, data: DayPrices): Promise<void> {
+    if (!config.dir) return;
     try {
       await fs.mkdir(config.dir, { recursive: true });
       const file = path.join(config.dir, `${iso}.json.gz`);
       await fs.writeFile(`${file}.tmp`, await gzip(JSON.stringify(data)));
       await fs.rename(`${file}.tmp`, file);
-      return true;
     } catch (e) {
       console.error("[price-history] No se pudo guardar", iso, (e as Error).message);
-      return false;
     }
   }
 
@@ -188,9 +183,8 @@ export function createPriceHistory(
     if (!config.dir) return [];
     const files = await fs.readdir(config.dir).catch(() => [] as string[]);
     return files
-      .map((f) => DAY_FILE.exec(f))
-      .filter((m): m is RegExpExecArray => Boolean(m?.[2]) && m![1] < iso)
-      .map((m) => m[1])
+      .map((f) => DAY_FILE.exec(f)?.[1])
+      .filter((day): day is string => day !== undefined && day < iso)
       .sort()
       .reverse();
   }

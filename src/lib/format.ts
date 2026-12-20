@@ -10,7 +10,7 @@ const dateFormat = new Intl.DateTimeFormat("es-ES", {
 
 export const formatPrice = (p: number) => priceFormat.format(p);
 export const formatEuros = (n: number) => euroFormat.format(n);
-export const formatDate = (iso: string) => dateFormat.format(new Date(iso));
+const formatDate = (iso: string) => dateFormat.format(new Date(iso));
 
 const dayFormat = new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "short", timeZone: "Europe/Madrid" });
 

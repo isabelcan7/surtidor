@@ -29,6 +29,8 @@ const day = (fecha: string, g95: string) => ({
   ListaEESSPrecio: sample.ListaEESSPrecio.map((s) => (s.IDEESS === "4520" ? { ...s, "Precio Gasolina 95 E5": g95 } : s)),
 });
 const sleep = async () => {};
+const writeDay = (c: HistoryConfig, iso: string, data: unknown) =>
+  writeFileSync(path.join(c.dir!, `${iso}.json.gz`), gzipSync(JSON.stringify(data)));
 
 describe("price history", () => {
   it("downloads the missing days up to yesterday, skips unpublished ones and serves a station's series", async () => {
@@ -85,7 +87,7 @@ describe("price history", () => {
 
   it("keeps old days on disk but only loads the window", async () => {
     const c = config({ days: 2 });
-    writeFileSync(path.join(c.dir!, "2026-11-01.json"), JSON.stringify({ "4520": { g95e5: 1.6 } }));
+    writeDay(c, "2026-11-01", { "4520": { g95e5: 1.6 } });
     const history = createPriceHistory(c, {
       fetch: vi.fn(async () => new Response("", { status: 400 })),
       now: () => NOW,
@@ -99,9 +101,8 @@ describe("price history", () => {
     expect(await history.forStation("4520")).toEqual([]);
   });
 
-  it("stores days compressed and converts the old uncompressed ones", async () => {
+  it("stores days compressed and reads them back after a restart", async () => {
     const c = config();
-    writeFileSync(path.join(c.dir!, "2026-12-15.json"), JSON.stringify({ "4520": { g95e5: 1.5 } }));
     const fetch = vi.fn(async (input: RequestInfo | URL) =>
       String(input).endsWith("17-12-2026") ? json(day("17/12/2026 0:00:00", "1,449")) : new Response("", { status: 400 }),
     );
@@ -109,22 +110,17 @@ describe("price history", () => {
     history.ensure();
     await history.waitForSync();
 
-    expect(readdirSync(c.dir!).sort()).toEqual(["2026-12-15.json.gz", "2026-12-17.json.gz"]);
+    expect(readdirSync(c.dir!)).toEqual(["2026-12-17.json.gz"]);
     const restarted = createPriceHistory(c, { fetch: vi.fn(), now: () => NOW, sleep });
-    expect((await restarted.forStation("4520")).map((p) => [p.date, p.prices.g95e5])).toEqual([
-      ["2026-12-15", 1.5],
-      ["2026-12-17", 1.449],
-    ]);
+    expect((await restarted.forStation("4520")).map((p) => [p.date, p.prices.g95e5])).toEqual([["2026-12-17", 1.449]]);
   });
 
   it("finds the last price change in the archive beyond the loaded days", async () => {
     const c = config({ days: 2 });
-    const write = (iso: string, data: unknown) =>
-      writeFileSync(path.join(c.dir!, `${iso}.json.gz`), gzipSync(JSON.stringify(data)));
-    write("2026-11-01", { a: { g95e5: 1.5 }, b: { g95e5: 1.6 } });
-    write("2026-11-20", { a: { g95e5: 1.45 }, b: { g95e5: 1.6 } });
-    write("2026-12-16", { a: { g95e5: 1.45 }, b: { g95e5: 1.6 }, c: { g95e5: 1.7 } });
-    write("2026-12-17", { a: { g95e5: 1.45 }, b: { g95e5: 1.6 }, c: { g95e5: 1.7 } });
+    writeDay(c, "2026-11-01", { a: { g95e5: 1.5 }, b: { g95e5: 1.6 } });
+    writeDay(c, "2026-11-20", { a: { g95e5: 1.45 }, b: { g95e5: 1.6 } });
+    writeDay(c, "2026-12-16", { a: { g95e5: 1.45 }, b: { g95e5: 1.6 }, c: { g95e5: 1.7 } });
+    writeDay(c, "2026-12-17", { a: { g95e5: 1.45 }, b: { g95e5: 1.6 }, c: { g95e5: 1.7 } });
     const history = createPriceHistory(c, { fetch: vi.fn(), now: () => NOW, sleep });
     const stations = [
       { id: "a", prices: { g95e5: 1.45 } },
@@ -144,7 +140,7 @@ describe("price history", () => {
   it("lists the stations whose prices have not changed in a week or more", async () => {
     const c = config({ days: 10 });
     for (const [iso, price] of [["2026-12-08", 1.5], ["2026-12-09", 1.45], ["2026-12-10", 1.45], ["2026-12-17", 1.45]] as const) {
-      writeFileSync(path.join(c.dir!, `${iso}.json`), JSON.stringify({ a: { g95e5: price }, b: { g95e5: 1.6 } }));
+      writeDay(c, iso, { a: { g95e5: price }, b: { g95e5: 1.6 } });
     }
     const history = createPriceHistory(c, { fetch: vi.fn(), now: () => NOW, sleep });
     const stations = [

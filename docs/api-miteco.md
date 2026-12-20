@@ -1,55 +1,38 @@
-# API oficial de precios de carburantes (MITECO) — investigación
+# API de precios de carburantes del Ministerio
 
-Investigado el 16/12/2026 con peticiones reales. Todo lo que aparece aquí está comprobado contra respuestas
-reales de la API; nada está inventado.
+Referencia de la API pública que usa Surtidor. El Ministerio documenta las operaciones, pero no el formato de los
+datos: lo que se describe aquí se ha obtenido analizando respuestas reales de noviembre y diciembre de 2026.
 
-## Cambio de dominio (comprobado el 18/12/2026)
+- **Base:** `https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes/`
+- **Formato:** XML por defecto; JSON con la cabecera `Accept: application/json`.
+- **Autenticación:** no requiere clave.
+- **Acceso:** el servidor rechaza las conexiones de fuera de la Unión Europea.
+- **Dominio anterior:** `sedeaplicaciones.minetur.gob.es` dejó de funcionar en diciembre de 2026.
 
-- La API está ahora en `https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes/`
-  (ojo: `Rest`, no `REST`). Mismos endpoints y mismo formato de respuesta. Sin la barra final, `EstacionesTerrestres`
-  redirige (307) a `EstacionesTerrestres/`.
-- `Listados/*` y `EstacionesTerrestresHist/{dd-mm-aaaa}` funcionan: el histórico del 17/12/2026 trajo 11.575
-  estaciones con exactamente los mismos campos que la respuesta en tiempo real y `Fecha: "17/12/2026 0:00:00"`
-  (hora de un dígito y sin hora real: es un dato por día). El del día en curso devuelve 400 hasta que se publica.
-- `EstacionesTerrestres/` y sus filtros respondían `ResultadoConsulta: "OK"` con la fecha actual pero
-  `ListaEESSPrecio: []`. La aplicación lo trata como respuesta incompleta y pasa al histórico diario.
-- El 18/12/2026 a las 14:30 el endpoint en tiempo real devolvió 5.609 estaciones, la mitad de un día completo
-  (~11.570 en el histórico). Por eso se descarta toda respuesta con menos del 90 % de las estaciones que ya se tienen.
-- El dominio antiguo sigue en 503.
-
-## Disponibilidad durante la investigación inicial
-
-- `https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/...` respondía **HTTP 503**
-  (`Server: Microsoft-HTTPAPI/2.0`, servicio IIS parado) en todos los endpoints, durante toda la sesión.
-  El dominio sí respondía (otras aplicaciones del mismo servidor daban 200).
-- Para verificar el formato real se usaron **copias íntegras de respuestas de la propia API** guardadas por
-  Internet Archive:
-  - `EstacionesTerrestres/` del 25/11/2026 21:19 (11.550 estaciones, 12,3 MB).
-  - `help` (página de operaciones) del 02/12/2026.
-  - `Listados/ProductosPetroliferos/` del 20/10/2022.
-- Internet Archive devuelve 429 a peticiones hechas con `fetch` de Node (acepta curl), así que no sirve como
-  respaldo automático del servidor. Ver «Plan ante caídas» en [arquitectura.md](arquitectura.md).
-
-## Endpoints (página `help` oficial)
-
-Base actual: `https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes/` (antes
-`https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/`)
+## Endpoints
 
 | Endpoint | Uso |
 |---|---|
-| `EstacionesTerrestres/` | **Todas** las estaciones con todos sus precios. El que usa esta aplicación. |
+| `EstacionesTerrestres/` | Todas las estaciones con todos sus precios. **Lo usa Surtidor.** |
+| `EstacionesTerrestresHist/{dd-mm-aaaa}` | Precios de un día anterior. **Lo usa Surtidor.** |
 | `EstacionesTerrestres/FiltroProvincia/{IDProvincia}` | Por provincia |
 | `EstacionesTerrestres/FiltroMunicipio/{IDMunicipio}` | Por municipio |
 | `EstacionesTerrestres/FiltroCCAA/{IDCCAA}` | Por comunidad autónoma |
-| `EstacionesTerrestres/FiltroProducto/{IDProducto}` | Un solo producto |
+| `EstacionesTerrestres/FiltroProducto/{IDProducto}` | Por carburante |
 | `EstacionesTerrestres/Filtro{CCAA,Provincia,Municipio}Producto/{ID}/{IDProducto}` | Combinados |
-| `EstacionesTerrestresHist/{FECHA}` (+ mismos filtros) | Histórico por fecha |
-| `PostesMaritimos/` (+ mismos filtros) | Postes marítimos |
-| `Listados/ComunidadesAutonomas/`, `Listados/Provincias/`, `Listados/ProvinciasPorComunidad/{IDCCAA}`, `Listados/Municipios/`, `Listados/MunicipiosPorProvincia/{IDProvincia}`, `Listados/ProductosPetroliferos/` | Catálogos |
+| `PostesMaritimos/` | Postes marítimos |
+| `Listados/…` | Catálogos de comunidades, provincias, municipios y productos |
 
-- Formato: XML por defecto; JSON enviando `Accept: application/json`.
-- No hay endpoint para consultar una estación por su ID.
-- No requiere clave ni autenticación.
+No hay ningún endpoint para consultar una estación por su ID.
+
+### Comportamiento a tener en cuenta
+
+- Sin la barra final, `EstacionesTerrestres` redirige (307) a `EstacionesTerrestres/`.
+- El histórico tiene los mismos campos que la respuesta en tiempo real y su `Fecha` no incluye la hora
+  (`17/12/2026 0:00:00`). El día en curso devuelve 400 hasta que se publica.
+- El endpoint en tiempo real puede responder `ResultadoConsulta: "OK"` con la lista vacía o a medias: se han
+  observado respuestas con 5.609 estaciones cuando un día completo tiene unas 11.570. Por eso no basta con comprobar
+  `ResultadoConsulta`; consulta las reglas de validación en [arquitectura.md](arquitectura.md).
 
 ## Respuesta de `EstacionesTerrestres/`
 
@@ -62,7 +45,7 @@ Base actual: `https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/Preci
 }
 ```
 
-Estación real (ID 4375):
+Ejemplo de estación:
 
 ```json
 {
@@ -92,7 +75,9 @@ Estación real (ID 4375):
 | `% BioEtanol`, `% Éster metílico` | Porcentaje de biocomponente | No se muestra |
 | `Precio <producto>` | Precio con coma decimal, o `""` | Ver carburantes |
 
-### Carburantes (campos `Precio …` de la respuesta del 25/11/2026)
+### Carburantes
+
+Campos `Precio …` de la respuesta del 25/11/2026, con 11.550 estaciones:
 
 | Campo | Estaciones con precio | Unidad mostrada |
 |---|---:|---|
@@ -124,22 +109,21 @@ Estación real (ID 4375):
   de calefacción).
 - **La API no publica unidades.** €/kg para GNC, GNL, biogás e hidrógeno se deduce de los rangos reales
   (hidrógeno 9,90–25,00; GNC 1,30–2,40) y de cómo se venden en surtidor; el resto en €/l.
-- El catálogo de la aplicación es dinámico: un campo `Precio X` nuevo aparece automáticamente con su nombre y
+- El catálogo de Surtidor es dinámico: un campo `Precio X` nuevo aparece automáticamente con su nombre y
   unidad «€», y solo se muestran carburantes con al menos un precio.
 - `Listados/ProductosPetroliferos/` (2022) da los `IDProducto` para los filtros: 1 G95E5, 23 G95E10,
   20 G95E5+, 3 G98E5, 21 G98E10, 4 GOA, 5 GOA+, 6 GOB, 7 GOC, 16 BIE, 8 BIO, 17 GLP, 18 GNC, 19 GNL, 22 H2.
 
-### Precio recomendado, publicado y actualizado
+### Precios
 
-La API solo publica **un precio por producto y estación: el precio en vigor** (precio de venta al público que
-la estación comunica al Ministerio). No hay precio recomendado ni precio anterior.
+La API publica un único precio por producto y estación: el precio de venta al público en vigor que la estación
+comunica al Ministerio.
 
 ### Fechas y frecuencia
 
 - Solo hay **una fecha por respuesta** (`Fecha`, hora peninsular), no una fecha por precio ni por estación.
-  La aplicación muestra esa fecha como «precios vigentes a…»; no existe un dato más fino que mostrar.
+  Es la que muestra Surtidor.
 - La `Nota` oficial indica actualización **cada media hora**.
-- Ordenar por «última actualización» no aporta nada (todas comparten fecha), por eso no se ofrece.
 
 ### Horarios
 
@@ -147,25 +131,18 @@ la estación comunica al Ministerio). No hay precio recomendado ni precio anteri
 Los 23 restantes usan horas de un dígito (`7:00`) o espacios sueltos (`8:00 -21:00`), que también se aceptan.
 Si un horario no se puede leer, no se muestra «abierta/cerrada». Canarias se evalúa en hora canaria.
 
-### Calidad de datos observada
+### Calidad de los datos
 
-- 0 IDs duplicados, 0 IDs vacíos.
+- No se han encontrado IDs duplicados ni vacíos.
 - 5 estaciones con coordenadas no válidas (4 en 0,0; 1 con latitud y longitud invertidas): se conservan en el
   listado pero no en el mapa. No se corrigen automáticamente.
 - Una estación sin precio para un carburante tiene `""`. La fuente **no distingue** entre «no vende ese
-  carburante» y «no ha comunicado precio»: la aplicación lo muestra como «no disponible». Los precios no
+  carburante» y «no ha comunicado precio»: Surtidor lo muestra como «no disponible». Los precios no
   numéricos o fuera de rango (≤0,10 o >50) se descartan y se cuentan en `quality.invalidPrices`.
 - Rango real Gasolina 95 E5: 1,079–2,109 €/l.
 
 ## Condiciones de uso
 
-Datos abiertos del Ministerio publicados en el catálogo de datos.gob.es («Precio de carburantes en las
-gasolineras españolas»). Se citan como fuente en la aplicación. No se ha encontrado límite de peticiones
-documentado; la aplicación consulta como máximo una vez cada 30 minutos (5 minutos tras un error).
-
-## Otras fuentes oficiales consideradas
-
-- **Geoportal Gasolineras** (`geoportalgasolineras.es`): web oficial del Ministerio. Sus llamadas internas no
-  están documentadas como API pública; no se usan.
-- **CartoCiudad** (IGN, `cartociudad.es/geocoder/api/geocoder`): geocodificador oficial y gratuito. Se usa
-  para buscar localidades, códigos postales y direcciones (`candidates` + `find`). Permite CORS.
+Son datos abiertos, publicados en el catálogo de
+[datos.gob.es](https://datos.gob.es/es/catalogo/e05068001-precio-de-carburantes-en-las-gasolineras-espanolas), y se citan
+como fuente en la web. No hay un límite de peticiones documentado; Surtidor consulta la API cada 30 minutos.

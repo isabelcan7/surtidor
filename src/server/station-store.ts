@@ -2,7 +2,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { normalize, InvalidSourceError, type RawResponse, type Snapshot } from "@/lib/normalize";
 
-export type DataSource = "official" | "daily" | "file";
+export type DataSource = "official" | "daily";
 
 export type DataStatus = {
   source: DataSource;
@@ -16,7 +16,6 @@ export type StoreConfig = {
   officialUrl: string;
   historyUrl: string | null;
   alertWebhookUrl: string | null;
-  fallbackFile: string | null;
   snapshotPath: string | null;
   refreshMs: number;
   retryMs: number;
@@ -43,13 +42,13 @@ export function recentDays(nowMs: number, count = 3): { iso: string; path: strin
   });
 }
 
-export const MIN_STATIONS_RATIO = 0.9;
+const MIN_STATIONS_RATIO = 0.9;
 
 export function minimumStations(floor: number, previousCount?: number): number {
   return Math.max(floor, Math.ceil((previousCount ?? 0) * MIN_STATIONS_RATIO));
 }
 
-export const SAME_COUNT_TOLERANCE = 0.02;
+const SAME_COUNT_TOLERANCE = 0.02;
 
 export function sameCount(a: number, b: number): boolean {
   return Math.abs(a - b) <= Math.max(a, b) * SAME_COUNT_TOLERANCE;
@@ -57,16 +56,14 @@ export function sameCount(a: number, b: number): boolean {
 
 export function configFromEnv(env: NodeJS.ProcessEnv = process.env): StoreConfig {
   const base = env.MITECO_BASE_URL || MITECO_BASE;
-  const officialUrl = env.MITECO_API_URL || `${base}/EstacionesTerrestres/`;
   const num = (v: string | undefined, d: number) => (v && Number.isFinite(Number(v)) ? Number(v) : d);
   return {
-    officialUrl,
-    historyUrl: env.MITECO_HISTORY_URL === "" ? null : (env.MITECO_HISTORY_URL ?? `${base}/EstacionesTerrestresHist/`),
+    officialUrl: `${base}/EstacionesTerrestres/`,
+    historyUrl: `${base}/EstacionesTerrestresHist/`,
     alertWebhookUrl: env.ALERT_WEBHOOK_URL || null,
-    fallbackFile: env.FALLBACK_RAW_FILE || null,
     snapshotPath: env.SNAPSHOT_PATH === "" ? null : (env.SNAPSHOT_PATH ?? ".data/snapshot.json"),
-    refreshMs: minutes(num(env.REFRESH_INTERVAL_MINUTES, 30)),
-    retryMs: minutes(num(env.RETRY_AFTER_MINUTES, 5)),
+    refreshMs: minutes(30),
+    retryMs: minutes(5),
     staleAfterMs: minutes(num(env.STALE_AFTER_MINUTES, 90)),
     timeoutMs: num(env.UPSTREAM_TIMEOUT_SECONDS, 90) * 1000,
     minStations: num(env.MIN_EXPECTED_STATIONS, 5000),
@@ -95,7 +92,6 @@ export async function fetchSnapshot(
 const SOURCE_LABEL: Record<DataSource, string> = {
   official: "API oficial en tiempo real",
   daily: "histórico diario oficial",
-  file: "copia guardada",
 };
 
 export function createStationStore(
@@ -111,10 +107,6 @@ export function createStationStore(
   let lastError: string | null = null;
   let lastAlert: string | null = null;
   const historyCounts = new Map<string, number>();
-
-  async function readFallbackFile(file: string): Promise<Snapshot> {
-    return check(normalize(JSON.parse((await fs.readFile(file, "utf8")).replace(/^\uFEFF/, ""))), "file", null);
-  }
 
   async function historyCount(url: string): Promise<number> {
     const known = historyCounts.get(url);
@@ -138,12 +130,12 @@ export function createStationStore(
     return false;
   }
 
-  async function check(snapshot: Snapshot, source: DataSource, url: string | null): Promise<Snapshot> {
+  async function check(snapshot: Snapshot, source: DataSource, url: string): Promise<Snapshot> {
     const count = snapshot.stations.length;
     const minimum = minimumStations(config.minStations, current?.snapshot.stations.length);
     if (count >= minimum) return snapshot;
     if (count >= config.minStations) {
-      if (url && (await confirmedByHistory(count, url))) return snapshot;
+      if (await confirmedByHistory(count, url)) return snapshot;
       void alertOnce(
         `Surtidor: se descarta una respuesta con ${count} estaciones (fuente: ${SOURCE_LABEL[source]}). Se esperaban al menos ${minimum} y el histórico diario no confirma la bajada.`,
       );
@@ -210,7 +202,7 @@ export function createStationStore(
   }
 
   async function refreshFromHistory(baseUrl: string): Promise<void> {
-    const currentDay = current && current.source !== "file" ? madridDay.format(new Date(current.snapshot.sourceDate)) : "";
+    const currentDay = current ? madridDay.format(new Date(current.snapshot.sourceDate)) : "";
     let historyError: string | null = null;
     for (const day of recentDays(now())) {
       if (day.iso <= currentDay) return;
@@ -238,14 +230,6 @@ export function createStationStore(
       console.error("[station-store]", lastError);
     }
     if (config.historyUrl) await refreshFromHistory(config.historyUrl);
-    if (config.fallbackFile && !current) {
-      try {
-        accept(await readFallbackFile(config.fallbackFile), "file");
-      } catch (e) {
-        lastError += ` · Fichero de respaldo: ${(e as Error).message}`;
-        console.error("[station-store] No se pudo usar el fichero de respaldo:", (e as Error).message);
-      }
-    }
   }
 
   function isDue(): boolean {
@@ -283,7 +267,3 @@ export function createStationStore(
 
   return { get, waitForRefresh: () => inflight ?? Promise.resolve() };
 }
-
-const globalStore = globalThis as unknown as { __stationStore?: ReturnType<typeof createStationStore> };
-
-export const stationStore = (globalStore.__stationStore ??= createStationStore(configFromEnv()));

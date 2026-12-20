@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -14,7 +14,6 @@ function config(overrides: Partial<StoreConfig> = {}): StoreConfig {
     officialUrl: OFFICIAL,
     historyUrl: null,
     alertWebhookUrl: null,
-    fallbackFile: null,
     snapshotPath: null,
     refreshMs: 30 * 60_000,
     retryMs: 5 * 60_000,
@@ -109,27 +108,6 @@ describe("station store", () => {
     const fetch = vi.fn(async () => new Response("", { status: 503 }));
     const store = createStationStore(config(), { fetch, now: clock().now });
     await expect(store.get()).rejects.toThrow(DataUnavailableError);
-  });
-
-  it("uses the fallback file only when there is no data at all, and always marks it stale", async () => {
-    const fallbackFile = path.join(mkdtempSync(path.join(tmpdir(), "surtidor-")), "EstacionesTerrestres.json");
-    writeFileSync(fallbackFile, "\uFEFF" + JSON.stringify(sample));
-    const fetch = vi.fn(async () => new Response("", { status: 503 }));
-    const store = createStationStore(config({ fallbackFile }), { fetch, now: clock().now });
-
-    const { snapshot, status } = await store.get();
-
-    expect(snapshot.stations).toHaveLength(sample.ListaEESSPrecio.length);
-    expect(status).toMatchObject({ source: "file", stale: true });
-    expect(status.upstreamError).toContain("API oficial");
-  });
-
-  it("reports a broken fallback file without inventing data", async () => {
-    const store = createStationStore(config({ fallbackFile: "/no/existe.json" }), {
-      fetch: vi.fn(async () => new Response("", { status: 503 })),
-      now: clock().now,
-    });
-    await expect(store.get()).rejects.toThrow(/Fichero de respaldo/);
   });
 
   it("rejects malformed, failed or incomplete responses", async () => {

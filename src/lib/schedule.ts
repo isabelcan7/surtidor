@@ -1,7 +1,7 @@
 const DAYS = "LMXJVSD";
 const WEEKDAY_INDEX: Record<string, number> = { Mon: 0, Tue: 1, Wed: 2, Thu: 3, Fri: 4, Sat: 5, Sun: 6 };
 
-export type Interval = [number, number];
+type Interval = [number, number];
 export type WeekSchedule = Interval[][];
 
 function toMinutes(h: string, m: string): number | null {
@@ -42,7 +42,7 @@ export function parseSchedule(text: string): WeekSchedule | null {
   return week;
 }
 
-export function stationTimeZone(provinceId: string): string {
+function stationTimeZone(provinceId: string): string {
   return provinceId === "35" || provinceId === "38" ? "Atlantic/Canary" : "Europe/Madrid";
 }
 
@@ -58,7 +58,7 @@ function localDayAndMinutes(date: Date, timeZone: string): { day: number; minute
   return { day: WEEKDAY_INDEX[get("weekday")], minutes: Number(get("hour")) * 60 + Number(get("minute")) };
 }
 
-export function isOpenAt(week: WeekSchedule, date: Date, timeZone: string): boolean {
+function isOpenAt(week: WeekSchedule, date: Date, timeZone: string): boolean {
   const { day, minutes } = localDayAndMinutes(date, timeZone);
   const today = week[day].some(([s, e]) => (e > s ? minutes >= s && minutes < e : minutes >= s));
   if (today) return true;
