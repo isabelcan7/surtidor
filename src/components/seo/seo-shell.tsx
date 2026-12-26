@@ -4,6 +4,7 @@ import { StaleBanner } from "@/components/explorer/data-status";
 import { formatPrice, formatSourceDate, titleCase } from "@/lib/format";
 import type { FuelStats } from "@/lib/fuels";
 import type { Station } from "@/lib/normalize";
+import { BASE_PATH } from "@/lib/utils";
 import type { DataStatus } from "@/server/station-store";
 
 export function SeoShell({
@@ -77,9 +78,9 @@ export function StationTable({ stations, fuels }: { stations: Station[]; fuels: 
           {stations.map((s) => (
             <tr key={s.id} className="border-b last:border-0">
               <td className="p-3">
-                <Link href={`/?e=${s.id}`} className="font-medium hover:underline">
+                <a href={`${BASE_PATH}/?e=${s.id}`} className="font-medium hover:underline">
                   {s.brand || "Sin rótulo"}
-                </Link>
+                </a>
                 <span className="block text-xs text-muted-foreground">
                   {titleCase(s.address)} · {titleCase(s.municipality)}
                 </span>
