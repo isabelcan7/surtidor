@@ -11,7 +11,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
   const entries: MetadataRoute.Sitemap = [
     { url: `${base}/`, changeFrequency: "hourly", priority: 1 },
-    { url: `${base}/gasolineras`, changeFrequency: "daily", priority: 0.8 },
+    { url: `${base}/gasolineras/`, changeFrequency: "daily", priority: 0.8 },
   ];
   const data = await loadStations();
   const today = isoDayInMadrid(data.status.sourceDate);
@@ -24,14 +24,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   entries[1].lastModified = lastModified(data.snapshot.stations);
   for (const p of provinces(data.snapshot.stations)) {
     entries.push({
-      url: `${base}/gasolineras/${p.slug}`,
+      url: `${base}/gasolineras/${p.slug}/`,
       lastModified: lastModified(p.stations),
       changeFrequency: "daily",
       priority: 0.7,
     });
     for (const m of municipalities(p)) {
       entries.push({
-        url: `${base}/gasolineras/${p.slug}/${m.slug}`,
+        url: `${base}/gasolineras/${p.slug}/${m.slug}/`,
         lastModified: lastModified(m.stations),
         changeFrequency: "daily",
         priority: 0.5,
