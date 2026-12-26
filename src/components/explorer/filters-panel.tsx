@@ -29,6 +29,7 @@ type Props = {
 
 const RADIUS_MAX = 50;
 const BRANDS_COLLAPSED = 10;
+const BRANDS_MAX = 200;
 
 export function activeFilterCount(f: Filters): number {
   return (
@@ -92,7 +93,7 @@ export function FiltersPanel({
 
   const q = brandQuery.trim().toLocaleLowerCase("es");
   const matching = q ? brands.filter(([, label]) => label.toLocaleLowerCase("es").includes(q)) : brands;
-  const shownBrands = showAllBrands || q ? matching.slice(0, 200) : matching.slice(0, BRANDS_COLLAPSED);
+  const shownBrands = showAllBrands || q ? matching.slice(0, BRANDS_MAX) : matching.slice(0, BRANDS_COLLAPSED);
   const selectedBrands = new Set(filters.brands);
 
   const priceRange = [filters.priceMin ?? fuel.min, filters.priceMax ?? fuel.max];
@@ -114,7 +115,7 @@ export function FiltersPanel({
               Limpiar
             </Button>
           )}
-          <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Cerrar filtros">
+          <Button variant="ghost" size="icon-lg" onClick={onClose} aria-label="Cerrar filtros">
             <X />
           </Button>
         </div>
@@ -240,13 +241,18 @@ export function FiltersPanel({
             </li>
           ))}
         </ul>
+        {shownBrands.length === BRANDS_MAX && matching.length > BRANDS_MAX && (
+          <p className="text-xs text-muted-foreground">
+            Se muestran {BRANDS_MAX} de {matching.length.toLocaleString("es-ES")}. Usa «Buscar marca» para encontrar el resto.
+          </p>
+        )}
         {!q && brands.length > BRANDS_COLLAPSED && (
           <button
             type="button"
             className="text-xs font-medium underline-offset-2 hover:underline"
             onClick={() => setShowAllBrands((v) => !v)}
           >
-            {showAllBrands ? "Ver menos" : `Ver todas (${brands.length})`}
+            {showAllBrands ? "Ver menos" : brands.length > BRANDS_MAX ? `Ver las ${BRANDS_MAX} con más gasolineras` : `Ver todas (${brands.length})`}
           </button>
         )}
       </section>

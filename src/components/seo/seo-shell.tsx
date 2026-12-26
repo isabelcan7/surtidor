@@ -66,9 +66,9 @@ export function StationTable({ stations, fuels }: { stations: Station[]; fuels: 
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b bg-muted/40 text-left">
-            <th className="p-3 font-medium">Gasolinera</th>
+            <th className="p-2 sm:p-3 font-medium">Gasolinera</th>
             {fuels.map((f) => (
-              <th key={f.id} className="p-3 text-right font-medium whitespace-nowrap">
+              <th key={f.id} className="p-2 sm:p-3 text-right font-medium sm:whitespace-nowrap">
                 {f.label}
               </th>
             ))}
@@ -77,7 +77,7 @@ export function StationTable({ stations, fuels }: { stations: Station[]; fuels: 
         <tbody>
           {stations.map((s) => (
             <tr key={s.id} className="border-b last:border-0">
-              <td className="p-3">
+              <td className="p-2 sm:p-3">
                 <a href={`${BASE_PATH}/?e=${s.id}`} className="font-medium hover:underline">
                   {s.brand || "Sin rótulo"}
                 </a>
@@ -86,7 +86,7 @@ export function StationTable({ stations, fuels }: { stations: Station[]; fuels: 
                 </span>
               </td>
               {fuels.map((f) => (
-                <td key={f.id} className="p-3 text-right tabular-nums whitespace-nowrap">
+                <td key={f.id} className="p-2 sm:p-3 text-right tabular-nums whitespace-nowrap">
                   {s.prices[f.id] !== undefined ? (
                     formatPrice(s.prices[f.id])
                   ) : (

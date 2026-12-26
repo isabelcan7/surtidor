@@ -29,10 +29,10 @@ export default async function ProvincesPage() {
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b bg-muted/40 text-left">
-              <th className="p-3 font-medium">Provincia</th>
-              <th className="p-3 text-right font-medium">Gasolineras</th>
-              <th className="p-3 text-right font-medium">Media Gasolina 95 E5</th>
-              <th className="p-3 text-right font-medium">Media Diésel</th>
+              <th className="p-2 sm:p-3 font-medium">Provincia</th>
+              <th className="p-2 sm:p-3 text-right font-medium">Gasolineras</th>
+              <th className="p-2 sm:p-3 text-right font-medium">Media Gasolina 95 E5</th>
+              <th className="p-2 sm:p-3 text-right font-medium">Media Diésel</th>
             </tr>
           </thead>
           <tbody>
@@ -41,14 +41,14 @@ export default async function ProvincesPage() {
               const goa = average(p.stations, "goa");
               return (
                 <tr key={p.slug} className="border-b last:border-0">
-                  <td className="p-3">
+                  <td className="p-2 sm:p-3">
                     <Link href={`/gasolineras/${p.slug}`} className="font-medium hover:underline">
                       {p.name}
                     </Link>
                   </td>
-                  <td className="p-3 text-right tabular-nums">{p.stations.length.toLocaleString("es-ES")}</td>
-                  <td className="p-3 text-right tabular-nums">{g95 ? formatPrice(g95) : "—"}</td>
-                  <td className="p-3 text-right tabular-nums">{goa ? formatPrice(goa) : "—"}</td>
+                  <td className="p-2 sm:p-3 text-right tabular-nums">{p.stations.length.toLocaleString("es-ES")}</td>
+                  <td className="p-2 sm:p-3 text-right tabular-nums">{g95 ? formatPrice(g95) : "—"}</td>
+                  <td className="p-2 sm:p-3 text-right tabular-nums">{goa ? formatPrice(goa) : "—"}</td>
                 </tr>
               );
             })}

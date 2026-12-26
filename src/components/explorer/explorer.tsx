@@ -2,7 +2,7 @@
 
 import { GitCompareArrows, List, LocateFixed, Map as MapIcon, RefreshCw, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import { choicePrice, DEFAULT_FUEL_ID, findChoice, groupFuels } from "@/lib/fuels";
 import { formatPrice, formatSourceDate } from "@/lib/format";
@@ -24,7 +24,7 @@ import {
   type SortKey,
   type Trip,
 } from "@/lib/query";
-import { BottomSheet, type SheetSnap } from "./bottom-sheet";
+import { BottomSheet, SHEET_HEIGHT, type SheetSnap } from "./bottom-sheet";
 import { CompareDialog } from "./compare-dialog";
 import { DataStatusBadge, StaleBanner } from "./data-status";
 import { activeFilterCount, FiltersPanel } from "./filters-panel";
@@ -74,6 +74,7 @@ export function Explorer() {
   const desktop = useIsDesktop();
   const now = useNow();
   const mapRef = useRef<MapHandle>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
   const [initialUrl] = useState(() =>
     typeof window === "undefined" ? new URLSearchParams() : new URLSearchParams(window.location.search),
@@ -135,6 +136,11 @@ export function Explorer() {
   const tiers = useMemo(() => priceTiers(viewRows.map((r) => r.price)), [viewRows]);
   const summary = useMemo(() => summarize(viewRows), [viewRows]);
   const selected = selectedId ? byId.get(selectedId) ?? null : null;
+  const listKey = JSON.stringify([bounds, sort, fuel?.id, filters, origin]);
+
+  useEffect(() => {
+    listRef.current?.scrollTo(0, 0);
+  }, [listKey]);
 
   const notify = useCallback((message: string) => {
     setToast(message);
@@ -160,6 +166,7 @@ export function Explorer() {
   const select = useCallback(
     (id: string | null) => {
       setSelectedId(id);
+      setHoveredId(null);
       setFiltersOpen(false);
       if (!id) return;
       const s = byId.get(id);
@@ -237,41 +244,43 @@ export function Explorer() {
     (key === "distance" && !origin) || (key === "savings" && !tripSavings);
 
   const listHeader = (
-    <div className="flex items-center justify-between gap-3 px-5 py-3">
-      <div className="min-w-0">
-        {summary ? (
-          <>
-            <p className="truncate text-sm font-semibold">
-              {summary.count.toLocaleString("es-ES")} gasolineras{" "}
-              <span className="font-normal text-muted-foreground">en el mapa</span>
-            </p>
-            <p className="text-xs text-muted-foreground tabular-nums">
-              Desde {formatPrice(summary.min)} · media {formatPrice(summary.avg)} {fuel?.unit}
-            </p>
-            {tripSavings && <TripNote trip={trip} />}
-          </>
-        ) : (
-          <p className="text-sm text-muted-foreground">{loading ? "Cargando precios oficiales…" : "Sin resultados en esta zona"}</p>
-        )}
+    <div className="space-y-2 px-5 py-3">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          {summary ? (
+            <>
+              <p className="truncate text-sm font-semibold">
+                {summary.count.toLocaleString("es-ES")} gasolineras{" "}
+                <span className="font-normal text-muted-foreground">en el mapa</span>
+              </p>
+              <p className="text-xs text-muted-foreground tabular-nums">
+                Desde {formatPrice(summary.min)} · media {formatPrice(summary.avg)} {fuel?.unit}
+              </p>
+            </>
+          ) : (
+            <p className="text-sm text-muted-foreground">{loading ? "Cargando precios oficiales…" : "Sin resultados en esta zona"}</p>
+          )}
+        </div>
+        <select
+          aria-label="Ordenar"
+          value={sort}
+          onChange={(e) => setSort(e.target.value as SortKey)}
+          className="h-8 w-32 shrink-0 rounded-lg border bg-background px-2 text-xs outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        >
+          {SORTS.map((s) => (
+            <option key={s.value} value={s.value} disabled={sortDisabled(s.value)}>
+              {s.label}
+              {sortDisabled(s.value) ? " (requiere ubicación)" : ""}
+            </option>
+          ))}
+        </select>
       </div>
-      <select
-        aria-label="Ordenar"
-        value={sort}
-        onChange={(e) => setSort(e.target.value as SortKey)}
-        className="h-8 w-32 shrink-0 rounded-lg border bg-background px-2 text-xs outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-      >
-        {SORTS.map((s) => (
-          <option key={s.value} value={s.value} disabled={sortDisabled(s.value)}>
-            {s.label}
-            {sortDisabled(s.value) ? " (requiere ubicación)" : ""}
-          </option>
-        ))}
-      </select>
+      {tripSavings && <TripNote trip={trip} />}
     </div>
   );
 
   const panelBody = (() => {
-    if (!data || !fuel) return <ListSkeleton />;
+    if (!data || !fuel) return null;
     if (selected) {
       return (
         <StationDetail
@@ -313,7 +322,13 @@ export function Explorer() {
         />
       );
     }
-    return (
+    return null;
+  })();
+
+  const listBody =
+    !data || !fuel ? (
+      <ListSkeleton />
+    ) : (
       <>
         {desktop && listHeader}
         {!desktop && tripSavings && (
@@ -323,6 +338,7 @@ export function Explorer() {
         )}
         {sortedRows.length ? (
           <StationList
+            key={listKey}
             rows={sortedRows}
             tiers={tiers}
             unit={unit}
@@ -347,7 +363,6 @@ export function Explorer() {
         <SourceNote quality={data.quality} />
       </>
     );
-  })();
 
   const map = (
     <MapView
@@ -387,8 +402,16 @@ export function Explorer() {
   if (desktop === false) {
     const families = fuelGroups.flatMap((g) => g.all ?? []);
     const specificId = families.some((f) => f.id === fuel?.id) ? "" : fuel?.id;
+    const notices = data && (
+      <>
+        <StaleBanner status={data.status} compact />
+        <p className="px-5 pb-1 text-[11px] text-muted-foreground">
+          <DataStatusInline status={data.status} />
+        </p>
+      </>
+    );
     return (
-      <div className="relative h-dvh overflow-hidden">
+      <div className="relative h-dvh overflow-hidden" style={{ "--sheet": SHEET_HEIGHT[snap === "half" ? "half" : "peek"] } as CSSProperties}>
         {map}
         <div className="pointer-events-none absolute inset-x-0 top-0 z-20 space-y-2 p-3">
           <div className="pointer-events-auto flex gap-2">
@@ -405,7 +428,7 @@ export function Explorer() {
                   type="button"
                   onClick={() => setFuelId(f.id)}
                   aria-pressed={f.id === fuel.id}
-                  className="shrink-0 rounded-full border bg-background px-2.5 py-1.5 text-xs font-medium shadow-xs aria-pressed:border-foreground aria-pressed:bg-foreground aria-pressed:text-background"
+                  className="h-9 shrink-0 rounded-full border bg-background px-2.5 text-xs font-medium shadow-xs aria-pressed:border-foreground aria-pressed:bg-foreground aria-pressed:text-background"
                 >
                   {f.label}
                 </button>
@@ -414,7 +437,7 @@ export function Explorer() {
                 aria-label="Elegir un tipo concreto"
                 value={specificId}
                 onChange={(e) => e.target.value && setFuelId(e.target.value)}
-                className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium shadow-xs ${specificId ? "border-foreground bg-foreground text-background" : "bg-background"}`}
+                className={`h-9 w-36 shrink-0 rounded-full border px-3 text-xs font-medium shadow-xs ${specificId ? "border-foreground bg-foreground text-background" : "bg-background"}`}
               >
                 <option value="">Más tipos…</option>
                 <FuelOptions groups={fuelGroups} />
@@ -427,7 +450,7 @@ export function Explorer() {
           onSnap={setSnap}
           header={
             <div className="px-5 pt-2 pb-1">
-              {data && !selected && !filtersOpen && summary && (
+              {data && !panelBody && summary && (
                 <p className="text-sm">
                   <span className="font-semibold">{summary.count.toLocaleString("es-ES")} gasolineras</span>
                   <span className="text-muted-foreground"> · desde </span>
@@ -439,41 +462,52 @@ export function Explorer() {
             </div>
           }
         >
-          {data && <StaleBanner status={data.status} compact />}
-          {data && !selected && !filtersOpen && (
-            <div className="flex items-center gap-2 px-5 pb-1">
-              <Button variant="outline" size="sm" onClick={() => { setFiltersOpen(true); if (snap === "peek") setSnap("half"); }}>
-                <SlidersHorizontal /> Filtros{filterCount > 0 && ` (${filterCount})`}
-              </Button>
-              <Button variant="outline" size="sm" onClick={() => setCompareOpen(true)}>
-                <GitCompareArrows /> Comparar{compare.ids.length > 0 && ` (${compare.ids.length})`}
-              </Button>
-              <select
-                aria-label="Ordenar"
-                value={sort}
-                onChange={(e) => setSort(e.target.value as SortKey)}
-                className="ml-auto h-7 rounded-lg border bg-background px-2 text-xs"
-              >
-                {SORTS.map((s) => (
-                  <option key={s.value} value={s.value} disabled={sortDisabled(s.value)}>
-                    {s.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-          {data && (
-            <p className="px-5 pb-1 text-[11px] text-muted-foreground">
-              <DataStatusInline status={data.status} />
-            </p>
-          )}
-          {panelBody}
+          <PanelStack
+            listRef={listRef}
+            list={
+              <>
+                {data && (
+                  <div className="flex items-center gap-1.5 px-5 pb-1.5">
+                    <Button variant="outline" size="lg" className="px-2 text-[13px]" onClick={() => { setFiltersOpen(true); if (snap === "peek") setSnap("half"); }}>
+                      <SlidersHorizontal /> Filtros{filterCount > 0 && ` (${filterCount})`}
+                    </Button>
+                    <Button variant="outline" size="lg" className="px-2 text-[13px]" onClick={() => setCompareOpen(true)}>
+                      <GitCompareArrows /> Comparar{compare.ids.length > 0 && ` (${compare.ids.length})`}
+                    </Button>
+                    <select
+                      aria-label="Ordenar"
+                      value={sort}
+                      onChange={(e) => setSort(e.target.value as SortKey)}
+                      className="ml-auto h-9 min-w-0 rounded-lg border bg-background px-1 text-xs"
+                    >
+                      {SORTS.map((s) => (
+                        <option key={s.value} value={s.value} disabled={sortDisabled(s.value)}>
+                          {s.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                {notices}
+                {listBody}
+              </>
+            }
+            panel={
+              panelBody && (
+                <>
+                  {notices}
+                  {panelBody}
+                </>
+              )
+            }
+            panelKey={selected?.id ?? "filters"}
+          />
         </BottomSheet>
         {!selected && !filtersOpen && (
           <button
             type="button"
             onClick={() => setSnap(snap === "full" ? "peek" : "full")}
-            className="fixed bottom-[10.5rem] left-1/2 z-30 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-foreground px-4 py-2 text-sm font-medium text-background shadow-lg data-[full=true]:bottom-6"
+            className="fixed bottom-[12.5rem] left-1/2 z-30 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-foreground px-4 py-2 text-sm font-medium text-background shadow-lg data-[full=true]:bottom-6"
             data-full={snap === "full"}
           >
             {snap === "full" ? <MapIcon className="size-4" /> : <List className="size-4" />}
@@ -529,7 +563,7 @@ export function Explorer() {
       <div className="flex min-h-0 flex-1">
         <aside className="flex w-[400px] shrink-0 flex-col border-r bg-background">
           {data && <StaleBanner status={data.status} />}
-          <div className="min-h-0 flex-1 overflow-y-auto">{panelBody}</div>
+          <PanelStack listRef={listRef} list={listBody} panel={panelBody} panelKey={selected?.id ?? "filters"} />
         </aside>
         <main className="relative flex-1">
           {map}
@@ -538,6 +572,31 @@ export function Explorer() {
       </div>
       {dialogs}
       {toastEl}
+    </div>
+  );
+}
+
+function PanelStack({
+  listRef,
+  list,
+  panel,
+  panelKey,
+}: {
+  listRef: RefObject<HTMLDivElement | null>;
+  list: ReactNode;
+  panel: ReactNode;
+  panelKey: string;
+}) {
+  return (
+    <div className="relative min-h-0 flex-1">
+      <div ref={listRef} className={`absolute inset-0 overflow-y-auto overscroll-contain ${panel ? "invisible" : ""}`}>
+        {list}
+      </div>
+      {panel && (
+        <div key={panelKey} className="absolute inset-0 overflow-y-auto overscroll-contain bg-background">
+          {panel}
+        </div>
+      )}
     </div>
   );
 }
@@ -552,7 +611,7 @@ function Logo() {
       </span>
       <span className="leading-none">
         <span className="block text-[15px] font-semibold tracking-tight">Surtidor</span>
-        <span className="block text-[11px] text-muted-foreground">Precios oficiales de carburantes</span>
+        <span className="block text-[11px] text-muted-foreground lg:max-2xl:hidden">Precios oficiales de carburantes</span>
       </span>
     </Link>
   );
@@ -569,7 +628,7 @@ function TripNote({ trip }: { trip: Trip }) {
 
 function Legend() {
   return (
-    <div className="pointer-events-none absolute bottom-4 left-4 rounded-xl border bg-background/95 px-3 py-2 text-xs shadow-sm backdrop-blur">
+    <div className="pointer-events-none absolute bottom-4 left-4 rounded-xl border bg-background/95 px-3 py-2 max-xl:bottom-12 text-xs shadow-sm backdrop-blur">
       <div className="flex items-center gap-3">
         {(["low", "mid", "high"] as const).map((t) => (
           <span key={t} className="flex items-center gap-1.5">

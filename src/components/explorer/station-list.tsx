@@ -36,8 +36,7 @@ export function StationList({
   onSelect,
   onHover,
 }: Props) {
-  const [page, setPage] = useState({ rows, visible: PAGE });
-  const visible = page.rows === rows ? page.visible : PAGE;
+  const [visible, setVisible] = useState(PAGE);
   const sentinel = useRef<HTMLDivElement>(null);
   const trusted = rows.filter((r) => unchanged[r.station.id] === undefined);
   const cheapest = trusted.length ? Math.min(...trusted.map((r) => r.price)) : null;
@@ -46,12 +45,11 @@ export function StationList({
     const el = sentinel.current;
     if (!el) return;
     const io = new IntersectionObserver((entries) => {
-      if (entries[0].isIntersecting)
-        setPage((p) => ({ rows, visible: (p.rows === rows ? p.visible : PAGE) + PAGE }));
+      if (entries[0].isIntersecting) setVisible((v) => v + PAGE);
     });
     io.observe(el);
     return () => io.disconnect();
-  }, [rows]);
+  }, [rows, visible]);
 
   return (
     <ul className="divide-y divide-border/70" onMouseLeave={() => onHover(null)}>

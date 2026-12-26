@@ -218,7 +218,17 @@ export function MapView({ rows, tiers, selectedId, hoveredId, place, onSelect, o
             ],
             "text-font": ["Noto Sans Bold"],
             "text-size": 11,
-            "text-offset": [0, 2.5],
+            "text-offset": [
+              "step",
+              ["get", "point_count"],
+              ["literal", [0, 2.3]],
+              50,
+              ["literal", [0, 2.7]],
+              250,
+              ["literal", [0, 3.1]],
+              1000,
+              ["literal", [0, 3.7]],
+            ],
           },
           paint: { "text-color": TIER_STYLE.low.fill, "text-halo-color": "#ffffff", "text-halo-width": 1.6 },
         });

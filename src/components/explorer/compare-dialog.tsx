@@ -47,10 +47,10 @@ export function CompareDialog({ open, onOpenChange, stations, fuels, selectedFue
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b bg-muted/40">
-                    <th className="p-3 text-left font-medium text-muted-foreground">Carburante</th>
+                    <th className="p-2 text-left font-medium text-muted-foreground sm:p-3">Carburante</th>
                     {stations.map((s) => (
-                      <th key={s.id} className="min-w-36 p-3 text-left align-top font-medium">
-                        <div className="flex items-start justify-between gap-2">
+                      <th key={s.id} className="min-w-20 p-2 text-left align-top font-medium sm:min-w-36 sm:p-3">
+                        <div className="flex items-start justify-between gap-1 sm:gap-2">
                           <span>
                             <span className="block">{s.brand}</span>
                             <span className="block text-xs font-normal text-muted-foreground">
@@ -76,11 +76,11 @@ export function CompareDialog({ open, onOpenChange, stations, fuels, selectedFue
                     const best = prices.length > 1 ? Math.min(...prices) : null;
                     return (
                       <tr key={f.id} className={`border-b last:border-0 ${f.id === selectedFuelId ? "bg-muted/30" : ""}`}>
-                        <td className="p-3 text-muted-foreground">{f.label}</td>
+                        <td className="p-2 text-muted-foreground sm:p-3">{f.label}</td>
                         {stations.map((s) => {
                           const p = s.prices[f.id];
                           return (
-                            <td key={s.id} className="p-3 tabular-nums">
+                            <td key={s.id} className="p-2 tabular-nums sm:p-3">
                               {p === undefined ? (
                                 <span className="text-muted-foreground">No disponible</span>
                               ) : (
@@ -159,7 +159,7 @@ function SavingsCalculator({
             </label>
             <label className="space-y-1.5 text-xs font-medium text-muted-foreground">
               Cantidad ({unitWord})
-              <Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} aria-invalid={!valid} />
+              <Input className="h-9" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} aria-invalid={!valid} />
             </label>
             <label className="space-y-1.5 text-xs font-medium text-muted-foreground">
               Gasolinera de referencia

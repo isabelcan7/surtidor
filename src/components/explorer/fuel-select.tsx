@@ -29,7 +29,7 @@ export function FuelSelect({
     >
       <Select.Trigger
         aria-label="Carburante"
-        className="flex h-10 w-60 shrink-0 cursor-pointer items-center justify-between gap-2 rounded-xl border bg-background px-3 text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/40"
+        className="flex h-10 w-60 shrink-0 max-2xl:w-48 cursor-pointer items-center justify-between gap-2 rounded-xl border bg-background px-3 text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/40"
       >
         <Select.Value className="truncate" />
         <Select.Icon>

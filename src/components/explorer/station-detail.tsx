@@ -81,20 +81,20 @@ export function StationDetail({
   return (
     <article className="flex flex-col">
       <div className="sticky top-0 z-10 flex items-center justify-between border-b bg-background/95 px-3 py-2 backdrop-blur">
-        <Button variant="ghost" size="sm" onClick={onBack}>
+        <Button variant="ghost" size="lg" onClick={onBack}>
           <ArrowLeft /> Volver
         </Button>
         <div className="flex gap-1">
           <Button
             variant="ghost"
-            size="icon-sm"
+            size="icon-lg"
             onClick={onToggleFavorite}
             aria-pressed={favorite}
             aria-label={favorite ? "Quitar de favoritas" : "Guardar como favorita"}
           >
             <Heart className={favorite ? "fill-rose-500 text-rose-500" : ""} />
           </Button>
-          <Button variant="ghost" size="icon-sm" onClick={share} aria-label="Compartir enlace">
+          <Button variant="ghost" size="icon-lg" onClick={share} aria-label="Compartir enlace">
             {copied === "share" ? <Check /> : <Share2 />}
           </Button>
         </div>

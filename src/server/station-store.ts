@@ -63,7 +63,7 @@ export function configFromEnv(env: NodeJS.ProcessEnv = process.env): StoreConfig
     historyUrl: `${base}/EstacionesTerrestresHist/`,
     alertWebhookUrl: env.ALERT_WEBHOOK_URL || null,
     snapshotPath: env.SNAPSHOT_PATH === "" ? null : (env.SNAPSHOT_PATH ?? ".data/snapshot.json"),
-    refreshMs: minutes(30),
+    refreshMs: minutes(10),
     retryMs: minutes(5),
     staleAfterMs: minutes(num(env.STALE_AFTER_MINUTES, 90)),
     timeoutMs: num(env.UPSTREAM_TIMEOUT_SECONDS, 90) * 1000,

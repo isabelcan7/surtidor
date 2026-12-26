@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import sample from "@/lib/__fixtures__/estaciones-terrestres.real-sample.json";
-import { createStationStore, DataUnavailableError, recentDays, type StoreConfig } from "./station-store";
+import { configFromEnv, createStationStore, DataUnavailableError, recentDays, type StoreConfig } from "./station-store";
 
 const OFFICIAL = "https://official.test/EstacionesTerrestres/";
 const HISTORY = "https://official.test/EstacionesTerrestresHist/";
@@ -33,6 +33,20 @@ function clock(start = SOURCE_TIME + 60_000) {
 }
 
 describe("station store", () => {
+  it("downloads again on every scheduled run, even if a run starts a bit early", async () => {
+    const { refreshMs } = configFromEnv({} as NodeJS.ProcessEnv);
+    const fetch = vi.fn(async () => json(sample));
+    const c = clock();
+    const store = createStationStore(config({ refreshMs }), { fetch, now: c.now });
+
+    await store.get();
+    c.advance(29 * 60_000);
+    await store.get();
+    await store.waitForRefresh();
+
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
   it("downloads and normalizes the official data on first request", async () => {
     const fetch = vi.fn(async () => json(sample));
     const store = createStationStore(config(), { fetch, now: clock().now });
