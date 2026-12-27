@@ -83,6 +83,7 @@ export function Explorer() {
   const [sort, setSort] = useState<SortKey>("price-asc");
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
   const [bounds, setBounds] = useState<Bounds | null>(null);
+  const [listBounds, setListBounds] = useState<Bounds | null>(null);
   const [place, setPlace] = useState<Place | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(() => initialUrl.get("e"));
   const [hoveredId, setHoveredId] = useState<string | null>(null);
@@ -132,12 +133,16 @@ export function Explorer() {
     () => (origin && fuel?.unit === "€/l" ? netSavings(rows, trip, unchanged) : null),
     [origin, fuel?.unit, rows, trip, unchanged],
   );
-  const viewRows = useMemo(() => withinBounds(rows, bounds), [rows, bounds]);
+  const viewRows = useMemo(() => withinBounds(rows, listBounds), [rows, listBounds]);
   const sortedRows = useMemo(() => sortRows(viewRows, sort, tripSavings?.net), [viewRows, sort, tripSavings]);
   const tiers = useMemo(() => priceTiers(viewRows.map((r) => r.price)), [viewRows]);
+  const mapTiers = useMemo(
+    () => (bounds === listBounds ? tiers : priceTiers(withinBounds(rows, bounds).map((r) => r.price))),
+    [bounds, listBounds, tiers, rows],
+  );
   const summary = useMemo(() => summarize(viewRows), [viewRows]);
   const selected = selectedId ? byId.get(selectedId) ?? null : null;
-  const listKey = JSON.stringify([bounds, sort, fuel?.id, filters, origin]);
+  const listKey = JSON.stringify([listBounds, sort, fuel?.id, filters, origin]);
 
   useEffect(() => {
     listRef.current?.scrollTo(0, 0);
@@ -180,6 +185,11 @@ export function Explorer() {
   const closeDetail = useCallback(() => {
     setSelectedId(null);
     mapRef.current?.back();
+  }, []);
+
+  const onBoundsChange = useCallback((next: Bounds, keepList: boolean) => {
+    setBounds(next);
+    if (!keepList) setListBounds(next);
   }, []);
 
   const locate = useCallback(() => {
@@ -375,12 +385,12 @@ export function Explorer() {
     <MapView
       ref={mapRef}
       rows={rows}
-      tiers={tiers}
+      tiers={mapTiers}
       selectedId={selectedId}
       hoveredId={hoveredId}
       place={place}
       onSelect={select}
-      onBoundsChange={setBounds}
+      onBoundsChange={onBoundsChange}
     />
   );
 

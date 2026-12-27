@@ -11,6 +11,7 @@ import type { Place } from "./types";
 import { BASE_PATH } from "@/lib/utils";
 
 type FocusOptions = { detail?: boolean; returnable?: boolean };
+type ReturnView = { center: LngLat; zoom: number; keepList: boolean; returning: boolean };
 
 export type MapHandle = {
   focus: (lat: number, lon: number, zoom?: number, options?: FocusOptions) => void;
@@ -25,7 +26,7 @@ type Props = {
   hoveredId: string | null;
   place: Place | null;
   onSelect: (id: string | null) => void;
-  onBoundsChange: (bounds: Bounds) => void;
+  onBoundsChange: (bounds: Bounds, keepList: boolean) => void;
   ref?: Ref<MapHandle>;
 };
 
@@ -62,6 +63,10 @@ function centerOffset(el: HTMLElement, detail = false): [number, number] {
 function paddingFor(el: HTMLElement, margin: number) {
   const { top, bottom, left, right } = coveredEdges(el);
   return { top: top + margin, bottom: bottom + margin, left: left + margin, right: right + margin };
+}
+
+function viewOf(map: MapLibreMap): ReturnView {
+  return { center: map.getCenter(), zoom: map.getZoom(), keepList: true, returning: false };
 }
 
 function pillImage(fill: string, ratio = 2) {
@@ -122,9 +127,19 @@ export function MapView({ rows, tiers, selectedId, hoveredId, place, onSelect, o
     latest.current = { rows, tiers, selectedId, hoveredId, onSelect, onBoundsChange };
   });
   const pendingFocus = useRef<({ lat: number; lon: number; zoom: number } & FocusOptions) | null>(null);
-  const returnView = useRef<{ center: LngLat; zoom: number } | null>(null);
+  const returnView = useRef<ReturnView | null>(null);
   const markerRef = useRef<Marker | null>(null);
   const libRef = useRef<typeof import("maplibre-gl") | null>(null);
+
+  const emitBounds = (map: MapLibreMap) => {
+    const view = returnView.current;
+    if (view?.returning) returnView.current = null;
+    const b = map.getBounds();
+    latest.current.onBoundsChange(
+      { west: b.getWest(), south: b.getSouth(), east: b.getEast(), north: b.getNorth() },
+      view?.keepList ?? false,
+    );
+  };
 
   useImperativeHandle(ref, () => ({
     focus(lat, lon, zoom = 14, { detail, returnable } = {}) {
@@ -133,13 +148,18 @@ export function MapView({ rows, tiers, selectedId, hoveredId, place, onSelect, o
         pendingFocus.current = { lat, lon, zoom, detail, returnable };
         return;
       }
-      returnView.current = returnable ? (returnView.current ?? { center: map.getCenter(), zoom: map.getZoom() }) : null;
+      if (returnView.current) returnView.current.returning = false;
+      map.stop();
+      returnView.current = returnable ? (returnView.current ?? viewOf(map)) : null;
       const { clientWidth, clientHeight } = map.getContainer();
       const covered = coveredEdges(map.getContainer(), detail);
       const { x, y } = map.project([lon, lat]);
       const inView =
         x > covered.left && x < clientWidth - covered.right && y > covered.top && y < clientHeight - covered.bottom;
-      if (inView && map.getZoom() >= zoom - 1) return;
+      if (inView && map.getZoom() >= zoom - 1) {
+        if (!returnable) emitBounds(map);
+        return;
+      }
       map.flyTo({
         center: [lon, lat],
         zoom: Math.max(zoom, map.getZoom()),
@@ -149,9 +169,10 @@ export function MapView({ rows, tiers, selectedId, hoveredId, place, onSelect, o
     },
     back() {
       const view = returnView.current;
-      returnView.current = null;
       pendingFocus.current = null;
-      if (view) mapRef.current?.flyTo({ ...view, speed: 1.6 });
+      if (!view) return;
+      view.returning = true;
+      mapRef.current?.flyTo({ center: view.center, zoom: view.zoom, speed: 1.6 });
     },
     fit(b) {
       returnView.current = null;
@@ -198,11 +219,6 @@ export function MapView({ rows, tiers, selectedId, hoveredId, place, onSelect, o
       map.touchZoomRotate.disableRotation();
       map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
       popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 14, className: "station-tooltip" });
-
-      const emitBounds = () => {
-        const b = map.getBounds();
-        latest.current.onBoundsChange({ west: b.getWest(), south: b.getSouth(), east: b.getEast(), north: b.getNorth() });
-      };
 
       map.on("load", () => {
         for (const [name, style] of Object.entries(TIER_STYLE)) {
@@ -343,7 +359,10 @@ export function MapView({ rows, tiers, selectedId, hoveredId, place, onSelect, o
         const pending = pendingFocus.current;
         pendingFocus.current = null;
         if (pending) {
-          if (pending.returnable) returnView.current = { center: map.getCenter(), zoom: map.getZoom() };
+          if (pending.returnable) {
+            emitBounds(map);
+            returnView.current = viewOf(map);
+          }
           map.easeTo({
             center: [pending.lon, pending.lat],
             zoom: pending.zoom,
@@ -351,10 +370,13 @@ export function MapView({ rows, tiers, selectedId, hoveredId, place, onSelect, o
             duration: 0,
           });
         }
-        emitBounds();
+        emitBounds(map);
       });
 
-      map.on("moveend", emitBounds);
+      map.on("moveend", () => emitBounds(map));
+      map.on("resize", () => {
+        if (returnView.current) returnView.current.keepList = false;
+      });
       map.on("movestart", (e) => {
         if (e.originalEvent) returnView.current = null;
       });
