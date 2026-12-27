@@ -3,6 +3,7 @@
 @import "shadcn/tailwind.css";
 
 @custom-variant dark (&:is(.dark *));
+@custom-variant short (@media (orientation: landscape) and (max-height: 500px) and (width < 64rem));
 
 @theme inline {
   --color-background: var(--background);
@@ -177,6 +178,11 @@
   .maplibregl-ctrl-group button {
     width: 40px !important;
     height: 40px !important;
+  }
+}
+@media (orientation: landscape) and (max-height: 500px) and (width < 64rem) {
+  .maplibregl-ctrl-bottom-right {
+    bottom: 0 !important;
   }
 }
 @media (pointer: coarse) {

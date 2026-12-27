@@ -2,13 +2,12 @@
 
 import { Fuel, Loader2, MapPin, Search, X } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { mergeTowns, type Candidate } from "@/lib/candidates";
 import { titleCase } from "@/lib/format";
 import type { Station } from "@/lib/normalize";
 import type { Place } from "./types";
 
 const GEOCODER = "https://www.cartociudad.es/geocoder/api/geocoder";
-
-type Candidate = { id: string; type: string; address: string; muni: string | null; province: string | null; portalNumber?: number | null };
 
 type Option =
   | { kind: "station"; station: Station }
@@ -69,7 +68,7 @@ export function SearchBox({ stations, onPlace, onStation, className }: Props) {
       try {
         const res = await fetch(`${GEOCODER}/candidates?q=${encodeURIComponent(q)}&limit=6`, { signal: controller.signal });
         if (!res.ok) throw new Error();
-        setCandidates((await res.json()) as Candidate[]);
+        setCandidates(mergeTowns((await res.json()) as Candidate[]));
         setError(null);
       } catch (e) {
         if ((e as Error).name !== "AbortError") setError("El buscador de direcciones no responde ahora mismo");

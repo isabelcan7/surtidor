@@ -91,6 +91,7 @@ export function Explorer() {
   const [snap, setSnap] = useState<SheetSnap>(() => (initialUrl.get("e") ? "half" : "peek"));
   const [toast, setToast] = useState<string | null>(null);
   const [locating, setLocating] = useState(false);
+  const [searchKey, setSearchKey] = useState(0);
   const favorites = useStoredIds("surtidor:favoritas");
   const compare = useStoredIds("surtidor:comparador", 4);
   const [storedTrip, storeTrip] = useStoredValue("surtidor:repostaje");
@@ -151,7 +152,7 @@ export function Explorer() {
     if (!data || initialFocusDone.current) return;
     initialFocusDone.current = true;
     const station = selectedId ? data.stations.find((s) => s.id === selectedId) : undefined;
-    if (station?.lat != null) mapRef.current?.focus(station.lat, station.lon!, 15);
+    if (station?.lat != null) mapRef.current?.focus(station.lat, station.lon!, 15, { detail: true });
   }, [data, selectedId]);
 
   useEffect(() => {
@@ -170,11 +171,16 @@ export function Explorer() {
       setFiltersOpen(false);
       if (!id) return;
       const s = byId.get(id);
-      if (s?.lat != null) mapRef.current?.focus(s.lat, s.lon!, 14);
+      if (s?.lat != null) mapRef.current?.focus(s.lat, s.lon!, 14, { detail: true, returnable: true });
       setSnap((prev) => (prev === "peek" ? "half" : prev));
     },
     [byId],
   );
+
+  const closeDetail = useCallback(() => {
+    setSelectedId(null);
+    mapRef.current?.back();
+  }, []);
 
   const locate = useCallback(() => {
     if (!("geolocation" in navigator)) {
@@ -187,6 +193,7 @@ export function Explorer() {
         setLocating(false);
         const p: Place = { label: "Tu ubicación", lat: pos.coords.latitude, lon: pos.coords.longitude, kind: "user" };
         setPlace(p);
+        setSearchKey((k) => k + 1);
         mapRef.current?.focus(p.lat, p.lon, 13);
       },
       (err) => {
@@ -222,7 +229,7 @@ export function Explorer() {
       <div className="flex h-dvh items-center justify-center p-6">
         <div className="max-w-md space-y-4 text-center">
           <Logo />
-          <h1 className="text-lg font-semibold">No podemos mostrar los precios ahora mismo</h1>
+          <h2 className="text-lg font-semibold">No podemos mostrar los precios ahora mismo</h2>
           <p className="text-sm text-muted-foreground">
             La API oficial del Ministerio no responde y no tenemos una copia válida guardada. No mostramos datos
             inventados: vuelve a intentarlo en unos minutos.
@@ -295,7 +302,7 @@ export function Explorer() {
           favorite={favoriteSet.has(selected.id)}
           compared={compare.ids.includes(selected.id)}
           now={now}
-          onBack={() => setSelectedId(null)}
+          onBack={closeDetail}
           onToggleFavorite={() => favorites.toggle(selected.id)}
           onToggleCompare={() => {
             if (!compare.ids.includes(selected.id) && compare.ids.length >= 4) notify("Máximo 4 gasolineras: se sustituye la más antigua");
@@ -413,9 +420,9 @@ export function Explorer() {
     return (
       <div className="relative h-dvh overflow-hidden" style={{ "--sheet": SHEET_HEIGHT[snap === "half" ? "half" : "peek"] } as CSSProperties}>
         {map}
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-20 space-y-2 p-3">
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-20 space-y-2 p-3 short:right-auto short:w-96">
           <div className="pointer-events-auto flex gap-2">
-            {data && <SearchBox className="flex-1" stations={stations} onPlace={onPlace} onStation={select} />}
+            {data && <SearchBox key={searchKey} className="flex-1" stations={stations} onPlace={onPlace} onStation={select} />}
             <Button variant="outline" size="icon-lg" className="size-10 rounded-xl bg-background" onClick={locate} aria-label="Localizarme">
               <LocateFixed className={locating ? "animate-pulse" : ""} />
             </Button>
@@ -507,7 +514,7 @@ export function Explorer() {
           <button
             type="button"
             onClick={() => setSnap(snap === "full" ? "peek" : "full")}
-            className="fixed bottom-[12.5rem] left-1/2 z-30 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-foreground px-4 py-2 text-sm font-medium text-background shadow-lg data-[full=true]:bottom-6"
+            className="fixed bottom-[12.5rem] left-1/2 short:left-48 z-30 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-foreground px-4 py-2 text-sm font-medium text-background shadow-lg data-[full=true]:bottom-6"
             data-full={snap === "full"}
           >
             {snap === "full" ? <MapIcon className="size-4" /> : <List className="size-4" />}
@@ -527,7 +534,7 @@ export function Explorer() {
           <Logo />
         </div>
         {data ? (
-          <SearchBox className="min-w-0 max-w-md flex-1" stations={stations} onPlace={onPlace} onStation={select} />
+          <SearchBox key={searchKey} className="min-w-0 max-w-md flex-1" stations={stations} onPlace={onPlace} onStation={select} />
         ) : (
           <div className="h-10 max-w-md flex-1 animate-pulse rounded-xl bg-muted" />
         )}
@@ -538,7 +545,7 @@ export function Explorer() {
             variant={filtersOpen ? "secondary" : "outline"}
             size="lg"
             onClick={() => {
-              setSelectedId(null);
+              closeDetail();
               setFiltersOpen((v) => !v);
             }}
             aria-pressed={filtersOpen}

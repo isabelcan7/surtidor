@@ -43,7 +43,7 @@ export function BottomSheet({ snap, onSnap, header, children }: Props) {
   return (
     <div
       ref={sheet}
-      className="fixed inset-x-0 bottom-0 z-30 flex flex-col rounded-t-2xl border-t bg-background shadow-[0_-8px_30px_rgba(0,0,0,0.08)] transition-[height,transform] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]"
+      className="fixed inset-x-0 bottom-0 z-30 flex flex-col rounded-t-2xl short:right-auto short:w-96 border-t bg-background shadow-[0_-8px_30px_rgba(0,0,0,0.08)] transition-[height,transform] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]"
       style={{ height: SHEET_HEIGHT[snap] }}
     >
       <div

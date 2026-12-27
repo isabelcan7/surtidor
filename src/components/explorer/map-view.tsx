@@ -1,7 +1,7 @@
 "use client";
 
 import "maplibre-gl/dist/maplibre-gl.css";
-import type { ExpressionSpecification, GeoJSONSource, Map as MapLibreMap, Marker, Popup } from "maplibre-gl";
+import type { ExpressionSpecification, GeoJSONSource, LngLat, Map as MapLibreMap, Marker, Popup } from "maplibre-gl";
 import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
 import type { Bounds } from "@/lib/geo";
 import type { Row, Tiers } from "@/lib/query";
@@ -10,8 +10,11 @@ import { TIER_STYLE } from "./tier";
 import type { Place } from "./types";
 import { BASE_PATH } from "@/lib/utils";
 
+type FocusOptions = { detail?: boolean; returnable?: boolean };
+
 export type MapHandle = {
-  focus: (lat: number, lon: number, zoom?: number) => void;
+  focus: (lat: number, lon: number, zoom?: number, options?: FocusOptions) => void;
+  back: () => void;
   fit: (bounds: Bounds) => void;
 };
 
@@ -39,6 +42,27 @@ const PRICE_TEXT: ExpressionSpecification = [
   { locale: "es-ES", "min-fraction-digits": 3, "max-fraction-digits": 3 },
 ];
 const EPSILON = 0.0005;
+const SIDE_PANEL = 384;
+const MOBILE_CONTROLS = 110;
+const MOBILE_SHEET = 152;
+const HALF_SHEET = 0.52;
+
+function coveredEdges(el: HTMLElement, detail = false) {
+  const free = { top: 0, bottom: 0, left: 0, right: 0 };
+  if (window.matchMedia("(min-width: 1024px)").matches) return free;
+  if (window.matchMedia("(orientation: landscape) and (max-height: 500px)").matches) return { ...free, left: SIDE_PANEL };
+  return { ...free, top: MOBILE_CONTROLS, bottom: detail ? el.clientHeight * HALF_SHEET : MOBILE_SHEET };
+}
+
+function centerOffset(el: HTMLElement, detail = false): [number, number] {
+  const { top, bottom, left, right } = coveredEdges(el, detail);
+  return [(left - right) / 2, (top - bottom) / 2];
+}
+
+function paddingFor(el: HTMLElement, margin: number) {
+  const { top, bottom, left, right } = coveredEdges(el);
+  return { top: top + margin, bottom: bottom + margin, left: left + margin, right: right + margin };
+}
 
 function pillImage(fill: string, ratio = 2) {
   const w = 40;
@@ -97,28 +121,47 @@ export function MapView({ rows, tiers, selectedId, hoveredId, place, onSelect, o
   useEffect(() => {
     latest.current = { rows, tiers, selectedId, hoveredId, onSelect, onBoundsChange };
   });
-  const pendingFocus = useRef<{ lat: number; lon: number; zoom: number } | null>(null);
+  const pendingFocus = useRef<({ lat: number; lon: number; zoom: number } & FocusOptions) | null>(null);
+  const returnView = useRef<{ center: LngLat; zoom: number } | null>(null);
   const markerRef = useRef<Marker | null>(null);
   const libRef = useRef<typeof import("maplibre-gl") | null>(null);
 
   useImperativeHandle(ref, () => ({
-    focus(lat, lon, zoom = 14) {
+    focus(lat, lon, zoom = 14, { detail, returnable } = {}) {
       const map = mapRef.current;
       if (!map || !readyRef.current) {
-        pendingFocus.current = { lat, lon, zoom };
+        pendingFocus.current = { lat, lon, zoom, detail, returnable };
         return;
       }
-      const inView = map.getBounds().contains([lon, lat]);
+      returnView.current = returnable ? (returnView.current ?? { center: map.getCenter(), zoom: map.getZoom() }) : null;
+      const { clientWidth, clientHeight } = map.getContainer();
+      const covered = coveredEdges(map.getContainer(), detail);
+      const { x, y } = map.project([lon, lat]);
+      const inView =
+        x > covered.left && x < clientWidth - covered.right && y > covered.top && y < clientHeight - covered.bottom;
       if (inView && map.getZoom() >= zoom - 1) return;
-      map.flyTo({ center: [lon, lat], zoom: Math.max(zoom, map.getZoom()), speed: 1.6 });
+      map.flyTo({
+        center: [lon, lat],
+        zoom: Math.max(zoom, map.getZoom()),
+        offset: centerOffset(map.getContainer(), detail),
+        speed: 1.6,
+      });
+    },
+    back() {
+      const view = returnView.current;
+      returnView.current = null;
+      pendingFocus.current = null;
+      if (view) mapRef.current?.flyTo({ ...view, speed: 1.6 });
     },
     fit(b) {
-      mapRef.current?.fitBounds(
+      returnView.current = null;
+      const map = mapRef.current;
+      map?.fitBounds(
         [
           [b.west, b.south],
           [b.east, b.north],
         ],
-        { padding: 48, maxZoom: 14, duration: 900 },
+        { padding: paddingFor(map.getContainer(), 48), maxZoom: 14, duration: 900 },
       );
     },
   }));
@@ -137,8 +180,7 @@ export function MapView({ rows, tiers, selectedId, hoveredId, place, onSelect, o
         style: STYLE_URL,
         bounds: SPAIN,
         fitBoundsOptions: {
-          padding:
-            container.current.clientWidth < 1024 ? { top: 110, bottom: 170, left: 8, right: 8 } : 24,
+          padding: paddingFor(container.current, 12),
         },
         attributionControl: { compact: true },
         dragRotate: false,
@@ -300,11 +342,22 @@ export function MapView({ rows, tiers, selectedId, hoveredId, place, onSelect, o
         syncHighlight(map, latest.current.selectedId, latest.current.hoveredId);
         const pending = pendingFocus.current;
         pendingFocus.current = null;
-        if (pending) map.jumpTo({ center: [pending.lon, pending.lat], zoom: pending.zoom });
+        if (pending) {
+          if (pending.returnable) returnView.current = { center: map.getCenter(), zoom: map.getZoom() };
+          map.easeTo({
+            center: [pending.lon, pending.lat],
+            zoom: pending.zoom,
+            offset: centerOffset(map.getContainer(), pending.detail),
+            duration: 0,
+          });
+        }
         emitBounds();
       });
 
       map.on("moveend", emitBounds);
+      map.on("movestart", (e) => {
+        if (e.originalEvent) returnView.current = null;
+      });
 
       const pointLayers = ["point-pill", "point-dot", "point-selected", "point-hover"];
       for (const layer of pointLayers) {
@@ -337,6 +390,7 @@ export function MapView({ rows, tiers, selectedId, hoveredId, place, onSelect, o
       map.on("click", "cluster", async (e) => {
         const f = e.features?.[0];
         if (!f || f.geometry.type !== "Point") return;
+        returnView.current = null;
         const source = map.getSource("stations") as GeoJSONSource;
         const zoom = await source.getClusterExpansionZoom(f.properties.cluster_id);
         map.easeTo({ center: f.geometry.coordinates as [number, number], zoom: zoom + 0.5 });
